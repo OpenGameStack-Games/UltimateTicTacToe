@@ -5,7 +5,7 @@ An open-source 1930s-styled Godot 4.7.2 strategy game played across nine interco
 ## Getting Started
 1. Clone this repository (`https://github.com/OpenGameStack-Games/UltimateTicTacToe`).
 2. Ensure you have Godot 4.7.2 installed and add the directory containing the executable to your system's `PATH` environment variable. Make sure the executable is named `godot` (or `godot.exe` / `godot.bat` on Windows) so the command line can find it.
-3. Run the headless asset import and automated test suite (including core rules, undo, AI engine, 1930s theme/layout, timer, statistics, BoardUI, and menu modal suites `test_ultimate_board.gd`, `test_undo_manager.gd`, `test_ultimate_ai.gd`, `test_theme_and_helpers.gd`, `test_time_manager.gd`, `test_stats_manager.gd`, `test_board_ui.gd`, and `test_menu_modals.gd`):
+3. Run the headless asset import and automated test suite (including core rules, undo, AI engine, 1930s theme/layout, timer, statistics, BoardUI, statistics screen, and menu modal suites `test_ultimate_board.gd`, `test_undo_manager.gd`, `test_ultimate_ai.gd`, `test_theme_and_helpers.gd`, `test_time_manager.gd`, `test_stats_manager.gd`, `test_board_ui.gd`, `test_statistics_screen.gd`, and `test_menu_modals.gd`):
    ```powershell
    godot --headless --editor --quit --path game
    godot --headless --path game -s res://tests/test_runner.gd
