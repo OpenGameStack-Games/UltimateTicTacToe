@@ -96,6 +96,20 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 4 (Sub-Board Stamps, Underlying Micro Inspection & Macro Win Highlight):** Trigger `WON_X`, `WON_O`, and `DRAW` sub-boards, then complete a 3-in-a-row macro win (`MATCH_WON_X` / `MATCH_WON_O`) and a `MATCH_DRAW`.
 - **Expected:** `WON_X` and `WON_O` render chunky 1930s rubber-hose stamps with ink outlines and drop shadows, and `DRAW` renders a centered `"DRAW"` badge, all with `MOUSE_FILTER_IGNORE` while underlying micro marks remain faintly readable (`modulate.a = 0.28`). Macro win clears active-turn highlights and highlights all 3 `winning_macro_line` sub-boards (frame + stamp halo) in `#f57c00`; `MATCH_DRAW` clears active and win highlights cleanly.
 
+## Test 4.9A: How to Play Modal (Rules Readability, Scaling & Dismissal)
+- **Automated Verification:** Covered by `test_how_to_play_modal_structure_and_rules_copy` and `test_how_to_play_modal_lifecycle_and_dismissal` in `game/tests/test_menu_modals.gd`.
+- **Step 1 (Card Framing & Rules Coverage):** Open `game/scenes/how_to_play_modal.tscn` at `720x1280` portrait (or tap `How to Play` / `Rules` once wired in Main Menu / Gameplay).
+- **Expected:** Modal renders with a `0.94`-alpha `#121212` backdrop, `SafeAreaLayout` margins (`24` L/R, `48` T/B), `#0e0e10` card with `3px` `#ffffff` border and `12px` corners, centered `64px` faux-bold `"HOW TO PLAY"` header, `2px` `#ffffff` separator, and readable BBCode rules covering all six topics (Nested `3x3` Board / `81` Cells, Sub-Board Routing, Capturing & Closing Sub-Boards, Free Move Rule, Match Win & Draw with no tie-breaker, and Undo Policy) with crisp bullets (`•`) and arrow (`→`), zero scrollbars, and zero clipping.
+- **Step 2 (Dismissal & Input Blocking):** Click outside the card on the dimmed backdrop, then dismiss the modal separately using `"Got It!"`, pressing `Escape` (`ui_cancel`), and pressing the Android hardware Back button.
+- **Expected:** Clicks on the backdrop do not bleed through to underlying controls (`MOUSE_FILTER_STOP`); `"Got It!"`, `Escape`, and Android Back each close the modal cleanly and emit `closed`.
+
+## Test 4.9B: Credits Modal (Studio Badges, External Links & Dismissal)
+- **Automated Verification:** Covered by `test_credits_modal_structure_badges_and_no_raw_urls` and `test_credits_modal_url_opener_and_dismissal` in `game/tests/test_menu_modals.gd`.
+- **Step 1 (Studio Badges, Copy & Clean UI):** Open `game/scenes/credits_modal.tscn` at `720x1280` portrait (or tap `Credits` once wired in Main Menu).
+- **Expected:** Modal renders the matching 1930s monochrome card framing with `"CREDITS"` header and three horizontal rows showing `144x144` aspect-preserved badges (`OpenGameStackMonoChrome.png`, `AudrainEntertainment.png`, `github_icon.png`), `24px` wrapped copy (`"Developed by Open Game Stack"`, `"Published by Audrain Entertainment"`, `"Ultimate Tic-Tac-Toe is an open-source game hosted on GitHub"`), and `48x48` high-contrast `#ffffff` `web_icon.png` link buttons. Zero raw `http://` or `https://` URLs appear in visible labels or tooltips.
+- **Step 2 (External Link Launch & Dismissal):** Click each of the three `web_icon.png` link buttons, then dismiss the modal via `"Got It!"`, `Escape`, and Android Back.
+- **Expected:** Clicking the buttons opens `https://opengamestack.org/`, `https://audrain.games/`, and `https://github.com/OpenGameStack-Games/UltimateTicTacToe` respectively in the system/browser handler; `"Got It!"`, `Escape`, and Android Back each close the modal cleanly.
+
 ## Test 5.2: Segregated Lifetime Statistics Persistence & Recovery
 - **Automated Verification:** Covered by `game/tests/test_stats_manager.gd`.
 - **Step 1 (Bucket Isolation & Integer Formatting):** Record matches across multiple AI difficulties (`easy`, `medium`, `hard`, `expert`) and `pass_and_play`, then restart the app and inspect statistics.
