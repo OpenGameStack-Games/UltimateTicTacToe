@@ -1,0 +1,63 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/board_ui.gd" id="1_board_ui"]
+[ext_resource type="PackedScene" path="res://scenes/sub_board.tscn" id="2_sub_board"]
+
+[node name="BoardUI" type="AspectRatioContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+stretch_mode = 2
+script = ExtResource("1_board_ui")
+
+[node name="OuterFrame" type="PanelContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MacroGrid" type="GridContainer" parent="OuterFrame"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 3
+
+[node name="SubBoard0" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+
+[node name="SubBoard1" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 1
+
+[node name="SubBoard2" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 2
+
+[node name="SubBoard3" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 3
+
+[node name="SubBoard4" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 4
+
+[node name="SubBoard5" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 5
+
+[node name="SubBoard6" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 6
+
+[node name="SubBoard7" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 7
+
+[node name="SubBoard8" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
+layout_mode = 2
+sub_board_index = 8

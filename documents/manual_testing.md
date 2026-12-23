@@ -85,6 +85,17 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 3 (Mobile Wake Lock):** On a physical Android device during active focused unpaused gameplay, wait past the OS idle screen-dim timeout; then pause or background the app.
 - **Expected:** `DisplayServer.screen_set_keep_on(true)` keeps the screen awake only during active focused unpaused gameplay and releases immediately (`false`) on manual pause, focus loss, `stop()`, `reset()`, or exit.
 
+## Test 4.3: Responsive 9x9 BoardUI, Active Highlights, Last-Move Indicator & Sub-Board Stamps
+- **Automated Verification:** Covered by `game/tests/test_board_ui.gd`.
+- **Step 1 (Portrait `9x9` Proportions & Divider Hierarchy):** Open `game/scenes/board.tscn` (or `GameplayScreen` once integrated) at `720x1280` logical resolution and inside a `672px` safe-area container.
+- **Expected:** `BoardUI` maintains a strict `1:1` square fit (`720x720` / `74px` cells at `720x1280`, `672x672` / `68px` cells at `672px` safe width) with zero clipping, crisp `4px` `#ffffff` outer frame, `6px` macro dividers, and `2px` micro dividers, with all 9 `SubBoardUI` and 81 `CellUI` slots remaining visible.
+- **Step 2 (Active Target Illumination vs. Free Move & Inactive Dimming):** Inspect the opening Free Move (`active_target_board == -1`), a forced routing turn (`active_target_board == k`), and a Free Move turn with closed sub-boards present.
+- **Expected:** Opening Free Move highlights all 9 `OPEN` sub-board frames in `#f57c00`; forced routing highlights only sub-board `k` in `#f57c00` while dimming non-target `OPEN` and closed sub-boards (`#161618`) with zero layout jitter; mixed Free Move highlights only remaining `OPEN` sub-boards.
+- **Step 3 (Last-Move Indicator & Unplayable Feedback Suppression):** Observe the `last_move` cell across active, dimmed, and newly closed sub-boards, and hover/click occupied cells, out-of-target cells, or cells while `set_interactive(false)` is active.
+- **Expected:** `last_move` displays an unmistakable `#d4a017` `4px` border and `#2e2305` fill even inside dimmed or closed sub-boards (clearing when unset on opening turn/reset). Unplayable cells show zero hover/press feedback and never emit `cell_pressed`, and `set_interactive(false)` locks all input cleanly without altering board visuals.
+- **Step 4 (Sub-Board Stamps, Underlying Micro Inspection & Macro Win Highlight):** Trigger `WON_X`, `WON_O`, and `DRAW` sub-boards, then complete a 3-in-a-row macro win (`MATCH_WON_X` / `MATCH_WON_O`) and a `MATCH_DRAW`.
+- **Expected:** `WON_X` and `WON_O` render chunky 1930s rubber-hose stamps with ink outlines and drop shadows, and `DRAW` renders a centered `"DRAW"` badge, all with `MOUSE_FILTER_IGNORE` while underlying micro marks remain faintly readable (`modulate.a = 0.28`). Macro win clears active-turn highlights and highlights all 3 `winning_macro_line` sub-boards (frame + stamp halo) in `#f57c00`; `MATCH_DRAW` clears active and win highlights cleanly.
+
 ## Test 5.2: Segregated Lifetime Statistics Persistence & Recovery
 - **Automated Verification:** Covered by `game/tests/test_stats_manager.gd`.
 - **Step 1 (Bucket Isolation & Integer Formatting):** Record matches across multiple AI difficulties (`easy`, `medium`, `hard`, `expert`) and `pass_and_play`, then restart the app and inspect statistics.

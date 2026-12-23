@@ -1,0 +1,530 @@
+extends "res://tests/test_base.gd"
+
+## Unit tests for BoardUI, SubBoardUI, and CellUI layout hierarchy, 1930s visual
+## cues, sub-board stamps, strict legal-move emission, and Web/HTML5 font fallbacks.
+
+const BoardScene: PackedScene = preload("res://scenes/board.tscn")
+
+var _active_nodes: Array[Node] = []
+
+
+func after_each() -> void:
+	for node: Node in _active_nodes:
+		if is_instance_valid(node):
+			node.free()
+	_active_nodes.clear()
+
+
+func _mount_board(container_size: Vector2 = Vector2(707.0, 707.0)) -> BoardUI:
+	var host: Control = Control.new()
+	host.size = container_size
+	test_root_window.add_child(host)
+	_active_nodes.append(host)
+
+	var board_ui: BoardUI = BoardScene.instantiate() as BoardUI
+	host.add_child(board_ui)
+	board_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_init_board_tree(board_ui)
+	_force_layout_sort(board_ui)
+	return board_ui
+
+
+func _init_board_tree(board_ui: BoardUI) -> void:
+	board_ui.call("_ready")
+	var macro_grid: GridContainer = board_ui.get_macro_grid()
+	if macro_grid == null:
+		return
+	for sub_child: Node in macro_grid.get_children():
+		var sub_ui: SubBoardUI = sub_child as SubBoardUI
+		if sub_ui == null:
+			continue
+		sub_ui.call("_ready")
+		var micro_grid: GridContainer = sub_ui.get_micro_grid()
+		if micro_grid == null:
+			continue
+		for cell_child: Node in micro_grid.get_children():
+			var cell_ui: CellUI = cell_child as CellUI
+			if cell_ui != null:
+				cell_ui.call("_ready")
+
+
+func _force_layout_sort(node: Node) -> void:
+	if node is Container:
+		(node as Container).notification(Container.NOTIFICATION_SORT_CHILDREN)
+	for child: Node in node.get_children():
+		_force_layout_sort(child)
+
+
+func _assert_color_approx(actual: Color, expected: Color, msg: String) -> void:
+	assert_approx(actual.r, expected.r, 0.005, "%s (red)" % msg)
+	assert_approx(actual.g, expected.g, 0.005, "%s (green)" % msg)
+	assert_approx(actual.b, expected.b, 0.005, "%s (blue)" % msg)
+	assert_approx(actual.a, expected.a, 0.005, "%s (alpha)" % msg)
+
+
+func _make_mixed_midgame_board() -> UltimateBoard:
+	var cells: Array[int] = []
+	cells.resize(UltimateBoard.TOTAL_CELLS)
+	cells.fill(UltimateBoard.EMPTY)
+
+	# Sub-board 0: WON_X (top row).
+	cells[UltimateBoard.cell_flat_index(0, 0)] = UltimateBoard.PLAYER_X
+	cells[UltimateBoard.cell_flat_index(0, 1)] = UltimateBoard.PLAYER_X
+	cells[UltimateBoard.cell_flat_index(0, 2)] = UltimateBoard.PLAYER_X
+	cells[UltimateBoard.cell_flat_index(0, 4)] = UltimateBoard.PLAYER_O
+	cells[UltimateBoard.cell_flat_index(0, 8)] = UltimateBoard.PLAYER_O
+
+	# Sub-board 1: WON_O (left column).
+	cells[UltimateBoard.cell_flat_index(1, 0)] = UltimateBoard.PLAYER_O
+	cells[UltimateBoard.cell_flat_index(1, 3)] = UltimateBoard.PLAYER_O
+	cells[UltimateBoard.cell_flat_index(1, 6)] = UltimateBoard.PLAYER_O
+	cells[UltimateBoard.cell_flat_index(1, 1)] = UltimateBoard.PLAYER_X
+	cells[UltimateBoard.cell_flat_index(1, 2)] = UltimateBoard.PLAYER_X
+
+	# Sub-board 2: DRAW (full 3x3 with no winning line).
+	var draw_pattern: Array[int] = [
+		UltimateBoard.PLAYER_X, UltimateBoard.PLAYER_O, UltimateBoard.PLAYER_X,
+		UltimateBoard.PLAYER_X, UltimateBoard.PLAYER_O, UltimateBoard.PLAYER_O,
+		UltimateBoard.PLAYER_O, UltimateBoard.PLAYER_X, UltimateBoard.PLAYER_X,
+	]
+	for i: int in range(UltimateBoard.CELLS_PER_SUB_BOARD):
+		cells[UltimateBoard.cell_flat_index(2, i)] = draw_pattern[i]
+
+	var move_count: int = 0
+	for v: int in cells:
+		if v != UltimateBoard.EMPTY:
+			move_count += 1
+
+	var board: UltimateBoard = UltimateBoard.new()
+	var ok: bool = board.from_dict({
+		"cells": cells,
+		"sub_board_states": [
+			UltimateBoard.WON_X,
+			UltimateBoard.WON_O,
+			UltimateBoard.DRAW,
+			UltimateBoard.OPEN,
+			UltimateBoard.OPEN,
+			UltimateBoard.OPEN,
+			UltimateBoard.OPEN,
+			UltimateBoard.OPEN,
+			UltimateBoard.OPEN,
+		],
+		"current_player": UltimateBoard.PLAYER_X,
+		"active_target_board": UltimateBoard.FREE_MOVE,
+		"match_status": int(UltimateBoard.MatchStatus.IN_PROGRESS),
+		"winning_macro_line": [],
+		"move_count": move_count,
+		"last_move": {"sub_board": 1, "cell": 2},
+	})
+	assert_true(ok, "Midgame test board fixture must deserialize cleanly.")
+	return board
+
+
+func _make_macro_win_board() -> UltimateBoard:
+	var cells: Array[int] = []
+	cells.resize(UltimateBoard.TOTAL_CELLS)
+	cells.fill(UltimateBoard.EMPTY)
+	for sub_idx: int in [0, 4, 8]:
+		cells[UltimateBoard.cell_flat_index(sub_idx, 0)] = UltimateBoard.PLAYER_X
+		cells[UltimateBoard.cell_flat_index(sub_idx, 1)] = UltimateBoard.PLAYER_X
+		cells[UltimateBoard.cell_flat_index(sub_idx, 2)] = UltimateBoard.PLAYER_X
+
+	var board: UltimateBoard = UltimateBoard.new()
+	var ok: bool = board.from_dict({
+		"cells": cells,
+		"sub_board_states": [
+			UltimateBoard.WON_X, UltimateBoard.OPEN, UltimateBoard.OPEN,
+			UltimateBoard.OPEN, UltimateBoard.WON_X, UltimateBoard.OPEN,
+			UltimateBoard.OPEN, UltimateBoard.OPEN, UltimateBoard.WON_X,
+		],
+		"current_player": UltimateBoard.PLAYER_X,
+		"active_target_board": UltimateBoard.FREE_MOVE,
+		"match_status": int(UltimateBoard.MatchStatus.MATCH_WON_X),
+		"winning_macro_line": [0, 4, 8],
+		"move_count": 9,
+		"last_move": {"sub_board": 8, "cell": 2},
+	})
+	assert_true(ok, "Macro win board fixture must deserialize cleanly.")
+	return board
+
+
+func _make_macro_draw_board() -> UltimateBoard:
+	var draw_pattern: Array[int] = [
+		UltimateBoard.PLAYER_X, UltimateBoard.PLAYER_O, UltimateBoard.PLAYER_X,
+		UltimateBoard.PLAYER_X, UltimateBoard.PLAYER_O, UltimateBoard.PLAYER_O,
+		UltimateBoard.PLAYER_O, UltimateBoard.PLAYER_X, UltimateBoard.PLAYER_X,
+	]
+	var cells: Array[int] = []
+	cells.resize(UltimateBoard.TOTAL_CELLS)
+	for sub_idx: int in range(UltimateBoard.SUB_BOARD_COUNT):
+		for cell_idx: int in range(UltimateBoard.CELLS_PER_SUB_BOARD):
+			cells[UltimateBoard.cell_flat_index(sub_idx, cell_idx)] = draw_pattern[cell_idx]
+
+	var board: UltimateBoard = UltimateBoard.new()
+	var ok: bool = board.from_dict({
+		"cells": cells,
+		"sub_board_states": [
+			UltimateBoard.DRAW, UltimateBoard.DRAW, UltimateBoard.DRAW,
+			UltimateBoard.DRAW, UltimateBoard.DRAW, UltimateBoard.DRAW,
+			UltimateBoard.DRAW, UltimateBoard.DRAW, UltimateBoard.DRAW,
+		],
+		"current_player": UltimateBoard.PLAYER_O,
+		"active_target_board": UltimateBoard.FREE_MOVE,
+		"match_status": int(UltimateBoard.MatchStatus.MATCH_DRAW),
+		"winning_macro_line": [],
+		"move_count": 81,
+		"last_move": {"sub_board": 8, "cell": 8},
+	})
+	assert_true(ok, "Macro draw board fixture must deserialize cleanly.")
+	return board
+
+
+func test_board_hierarchy_separations_and_visibility() -> void:
+	assert_true(ResourceLoader.exists("res://scenes/board.tscn"), "board.tscn must exist.")
+	assert_true(ResourceLoader.exists("res://scenes/sub_board.tscn"), "sub_board.tscn must exist.")
+	assert_true(ResourceLoader.exists("res://scenes/cell.tscn"), "cell.tscn must exist.")
+
+	var board_ui: BoardUI = _mount_board(Vector2(707.0, 707.0))
+	assert_approx(board_ui.ratio, 1.0, 0.001, "BoardUI ratio must be 1.0.")
+	assert_eq(board_ui.stretch_mode, AspectRatioContainer.STRETCH_FIT, "BoardUI must use STRETCH_FIT.")
+
+	var outer_frame: PanelContainer = board_ui.get_outer_frame()
+	assert_not_null(outer_frame, "OuterFrame must exist.")
+	var outer_style: StyleBoxFlat = outer_frame.get_theme_stylebox("panel") as StyleBoxFlat
+	assert_not_null(outer_style, "OuterFrame panel style must be StyleBoxFlat.")
+	if outer_style != null:
+		assert_eq(outer_style.border_width_left, 4, "Outer border left must be 4px.")
+		assert_eq(outer_style.border_width_top, 4, "Outer border top must be 4px.")
+		assert_eq(outer_style.border_width_right, 4, "Outer border right must be 4px.")
+		assert_eq(outer_style.border_width_bottom, 4, "Outer border bottom must be 4px.")
+		_assert_color_approx(outer_style.border_color, ThemeConstants.COLOR_FOREGROUND, "Outer border color")
+
+	var macro_grid: GridContainer = board_ui.get_macro_grid()
+	assert_not_null(macro_grid, "MacroGrid must exist.")
+	assert_eq(macro_grid.columns, 3, "MacroGrid must have 3 columns.")
+	assert_eq(macro_grid.get_theme_constant("h_separation"), 6, "MacroGrid h_separation must be 6px.")
+	assert_eq(macro_grid.get_theme_constant("v_separation"), 6, "MacroGrid v_separation must be 6px.")
+	assert_eq(macro_grid.get_child_count(), 9, "MacroGrid must contain 9 SubBoardUI children.")
+
+	var total_cells: int = 0
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_not_null(sub_ui, "SubBoardUI %d must exist." % sub_idx)
+		assert_true(sub_ui.visible, "SubBoardUI %d must remain visible." % sub_idx)
+		assert_eq(sub_ui.sub_board_index, sub_idx, "SubBoardUI index must match row-major slot.")
+		assert_eq(sub_ui.size_flags_horizontal, Control.SIZE_EXPAND_FILL, "SubBoardUI horizontal flag.")
+		assert_eq(sub_ui.size_flags_vertical, Control.SIZE_EXPAND_FILL, "SubBoardUI vertical flag.")
+
+		var micro_grid: GridContainer = sub_ui.get_micro_grid()
+		assert_not_null(micro_grid, "MicroGrid %d must exist." % sub_idx)
+		assert_eq(micro_grid.columns, 3, "MicroGrid %d must have 3 columns." % sub_idx)
+		assert_eq(micro_grid.get_theme_constant("h_separation"), 2, "MicroGrid h_separation must be 2px.")
+		assert_eq(micro_grid.get_theme_constant("v_separation"), 2, "MicroGrid v_separation must be 2px.")
+		assert_eq(micro_grid.get_child_count(), 9, "MicroGrid %d must contain 9 CellUI children." % sub_idx)
+
+		var overlay: Control = sub_ui.get_stamp_overlay()
+		assert_not_null(overlay, "StampOverlay %d must exist." % sub_idx)
+		assert_eq(overlay.mouse_filter, Control.MOUSE_FILTER_IGNORE, "StampOverlay must ignore mouse input.")
+		var stamp_label: Label = sub_ui.get_stamp_label()
+		assert_not_null(stamp_label, "StampLabel %d must exist." % sub_idx)
+		assert_eq(stamp_label.mouse_filter, Control.MOUSE_FILTER_IGNORE, "StampLabel must ignore mouse input.")
+
+		for cell_idx: int in range(9):
+			var cell_ui: CellUI = board_ui.get_cell_ui(sub_idx, cell_idx)
+			assert_not_null(cell_ui, "CellUI (%d, %d) must exist." % [sub_idx, cell_idx])
+			assert_true(cell_ui.visible, "CellUI (%d, %d) must remain visible." % [sub_idx, cell_idx])
+			assert_eq(cell_ui.sub_board_index, sub_idx, "CellUI sub_board_index must match.")
+			assert_eq(cell_ui.local_cell_index, cell_idx, "CellUI local_cell_index must match.")
+			assert_eq(cell_ui.size_flags_horizontal, Control.SIZE_EXPAND_FILL, "CellUI horizontal flag.")
+			assert_eq(cell_ui.size_flags_vertical, Control.SIZE_EXPAND_FILL, "CellUI vertical flag.")
+			total_cells += 1
+
+	assert_eq(total_cells, 81, "BoardUI must instantiate exactly 81 CellUI buttons.")
+
+
+func test_board_portrait_layout_and_cell_sizes() -> void:
+	# SceneTree._init() runs before root enters the SceneTree, so C++ Container
+	# sorting is skipped headlessly; verify container fit settings on live nodes
+	# and deterministic pixel geometry via BoardUI.calculate_board_layout().
+	var board_ui: BoardUI = _mount_board(Vector2(720.0, 1280.0))
+	assert_approx(board_ui.ratio, 1.0, 0.001, "BoardUI aspect ratio must be 1:1.")
+	assert_eq(board_ui.stretch_mode, AspectRatioContainer.STRETCH_FIT, "BoardUI must fit without clipping.")
+	assert_lte(board_ui.get_combined_minimum_size().x, 672.0, "BoardUI min width must fit inside 672px safe area.")
+	assert_lte(board_ui.get_combined_minimum_size().y, 672.0, "BoardUI min height must fit inside 672px square.")
+
+	# 707x707 ideal square footprint (~72..75px cells).
+	var sq_layout: Dictionary = BoardUI.calculate_board_layout(Vector2(707.0, 707.0))
+	assert_approx(float(sq_layout["board_side"]), 707.0, 0.01, "Square board side should match 707px.")
+	assert_eq(int(sq_layout["sub_board_side"]), 229, "Sub-board side at 707px should be 229px.")
+	assert_gte(float(sq_layout["cell_side"]), 72.0, "Cell side at 707px board should be >= 72px.")
+	assert_lte(float(sq_layout["cell_side"]), 75.0, "Cell side at 707px board should be <= 75px.")
+
+	# 720x1280 portrait viewport container.
+	var portrait_layout: Dictionary = BoardUI.calculate_board_layout(Vector2(720.0, 1280.0))
+	assert_approx(float(portrait_layout["board_side"]), 720.0, 0.01, "Portrait board side fills 720px width.")
+	assert_lte(float(portrait_layout["board_side"]), 720.0, "Portrait board side must not clip horizontally.")
+	assert_eq(int(portrait_layout["sub_board_side"]), 233, "Sub-board side at 720px should be 233px.")
+	assert_gte(float(portrait_layout["cell_side"]), 72.0, "Cell side at 720px portrait should be >= 72px.")
+	assert_lte(float(portrait_layout["cell_side"]), 75.0, "Cell side at 720px portrait should be <= 75px.")
+
+	# 672x900 safe-area inner portrait container (720 minus 24px margins per side).
+	var safe_layout: Dictionary = BoardUI.calculate_board_layout(Vector2(672.0, 900.0))
+	assert_approx(float(safe_layout["board_side"]), 672.0, 0.01, "Safe-area board side fits 672px width.")
+	assert_eq(int(safe_layout["sub_board_side"]), 217, "Sub-board side at 672px should be 217px.")
+	assert_eq(int(safe_layout["cell_side"]), 68, "Cell side at 672px should be 68px.")
+
+
+func test_opening_free_move_and_forced_routing_highlights() -> void:
+	var board_ui: BoardUI = _mount_board()
+	var board: UltimateBoard = UltimateBoard.new()
+	board_ui.bind_board(board)
+
+	# Opening Free Move: all 9 OPEN boards highlighted, no last move.
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_true(sub_ui.is_highlighted_active(), "Opening Free Move must highlight sub-board %d." % sub_idx)
+		_assert_color_approx(
+			sub_ui.get_frame_border_color(),
+			ThemeConstants.COLOR_ACTIVE_BOARD_HIGHLIGHT,
+			"Active frame color on sub-board %d" % sub_idx
+		)
+		assert_false(sub_ui.get_stamp_overlay().visible, "Open sub-board %d overlay must be hidden." % sub_idx)
+		assert_approx(sub_ui.get_micro_grid().modulate.a, 1.0, 0.001, "Open sub-board micro grid must be full alpha.")
+		for cell_idx: int in range(9):
+			var cell_ui: CellUI = sub_ui.get_cell_ui(cell_idx)
+			assert_false(cell_ui.is_last_move_highlighted(), "Opening turn must have no last_move highlight.")
+			assert_eq(cell_ui.text, "", "Opening cell must be empty.")
+			assert_true(cell_ui.is_playable_cell(), "Opening cell must be playable.")
+
+	# Play X at (0, 4) -> routes O to sub-board 4.
+	assert_true(board.make_move(0, 4), "Opening move (0, 4) must succeed.")
+	board_ui.refresh_from_board()
+
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		if sub_idx == 4:
+			assert_true(sub_ui.is_highlighted_active(), "Forced target sub-board 4 must be highlighted.")
+			_assert_color_approx(
+				sub_ui.get_frame_border_color(),
+				ThemeConstants.COLOR_ACTIVE_BOARD_HIGHLIGHT,
+				"Target sub-board 4 border"
+			)
+		else:
+			assert_false(sub_ui.is_highlighted_active(), "Non-target sub-board %d must be dimmed." % sub_idx)
+			_assert_color_approx(
+				sub_ui.get_frame_border_color(),
+				ThemeConstants.COLOR_INACTIVE_SUBBOARD,
+				"Inactive sub-board %d border" % sub_idx
+			)
+
+	var last_cell: CellUI = board_ui.get_cell_ui(0, 4)
+	assert_eq(last_cell.text, "X", "Last move cell must display X.")
+	assert_true(last_cell.is_last_move_highlighted(), "Cell (0, 4) must carry last_move highlight.")
+	_assert_color_approx(
+		last_cell.get_cell_border_color(),
+		ThemeConstants.COLOR_LAST_MOVE_HIGHLIGHT,
+		"Last move cell border"
+	)
+	assert_false(last_cell.is_playable_cell(), "Occupied last-move cell must not be playable.")
+	assert_true(last_cell.disabled, "Occupied last-move cell must be disabled.")
+
+	var target_cell: CellUI = board_ui.get_cell_ui(4, 2)
+	assert_true(target_cell.is_playable_cell(), "Empty cell inside forced target board must be playable.")
+	assert_false(target_cell.disabled, "Playable cell must not be disabled.")
+
+	var inactive_cell: CellUI = board_ui.get_cell_ui(1, 0)
+	assert_false(inactive_cell.is_playable_cell(), "Cell in non-target board must not be playable.")
+	assert_true(inactive_cell.disabled, "Cell in non-target board must be disabled.")
+	var inactive_normal: StyleBoxFlat = inactive_cell.get_theme_stylebox("normal") as StyleBoxFlat
+	var inactive_hover: StyleBoxFlat = inactive_cell.get_theme_stylebox("hover") as StyleBoxFlat
+	_assert_color_approx(inactive_hover.bg_color, inactive_normal.bg_color, "Unplayable cell hover bg must match normal bg")
+
+
+func test_free_move_with_closed_boards_and_stamps() -> void:
+	var board_ui: BoardUI = _mount_board()
+	var board: UltimateBoard = _make_mixed_midgame_board()
+	board_ui.bind_board(board)
+
+	# Closed boards 0 (WON_X), 1 (WON_O), 2 (DRAW).
+	for closed_idx: int in [0, 1, 2]:
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(closed_idx)
+		assert_false(sub_ui.is_highlighted_active(), "Closed sub-board %d must stay dimmed on Free Move." % closed_idx)
+		_assert_color_approx(
+			sub_ui.get_frame_border_color(),
+			ThemeConstants.COLOR_INACTIVE_SUBBOARD,
+			"Closed sub-board %d frame" % closed_idx
+		)
+		assert_true(sub_ui.get_stamp_overlay().visible, "Closed sub-board %d stamp must be visible." % closed_idx)
+		assert_eq(sub_ui.get_stamp_overlay().mouse_filter, Control.MOUSE_FILTER_IGNORE, "Closed stamp ignores input.")
+		var alpha: float = sub_ui.get_micro_grid().modulate.a
+		assert_gt(alpha, 0.0, "Closed sub-board %d micro cells must remain faintly visible." % closed_idx)
+		assert_lt(alpha, 1.0, "Closed sub-board %d micro cells must be dimmed." % closed_idx)
+		for cell_idx: int in range(9):
+			assert_false(sub_ui.get_cell_ui(cell_idx).is_playable_cell(), "Cells in closed board must not be playable.")
+
+	assert_eq(board_ui.get_sub_board_ui(0).get_visual_state(), UltimateBoard.WON_X, "Sub-board 0 state WON_X.")
+	assert_eq(board_ui.get_sub_board_ui(1).get_visual_state(), UltimateBoard.WON_O, "Sub-board 1 state WON_O.")
+	assert_eq(board_ui.get_sub_board_ui(2).get_visual_state(), UltimateBoard.DRAW, "Sub-board 2 state DRAW.")
+	assert_false(board_ui.get_sub_board_ui(0).get_stamp_label().visible, "WON_X uses drawn rubber-hose stamp.")
+	assert_false(board_ui.get_sub_board_ui(1).get_stamp_label().visible, "WON_O uses drawn rubber-hose stamp.")
+	assert_true(board_ui.get_sub_board_ui(2).get_stamp_label().visible, "DRAW badge label must be visible.")
+	assert_eq(board_ui.get_sub_board_ui(2).get_stamp_label().text, "DRAW", "DRAW badge text must be DRAW.")
+
+	# Last move cell (1, 2) remains marked inside closed sub-board 1.
+	var lm_cell: CellUI = board_ui.get_cell_ui(1, 2)
+	assert_true(lm_cell.is_last_move_highlighted(), "Last move cell (1, 2) must stay highlighted.")
+	_assert_color_approx(lm_cell.get_cell_border_color(), ThemeConstants.COLOR_LAST_MOVE_HIGHLIGHT, "Last move border")
+
+	# Remaining OPEN sub-boards 3..8 must all highlight on Free Move.
+	for open_idx: int in range(3, 9):
+		var open_ui: SubBoardUI = board_ui.get_sub_board_ui(open_idx)
+		assert_true(open_ui.is_highlighted_active(), "Open sub-board %d must highlight on Free Move." % open_idx)
+		_assert_color_approx(
+			open_ui.get_frame_border_color(),
+			ThemeConstants.COLOR_ACTIVE_BOARD_HIGHLIGHT,
+			"Open sub-board %d frame" % open_idx
+		)
+		assert_false(open_ui.get_stamp_overlay().visible, "Open sub-board %d stamp must stay hidden." % open_idx)
+		assert_approx(open_ui.get_micro_grid().modulate.a, 1.0, 0.001, "Open sub-board %d alpha must be 1.0." % open_idx)
+
+
+func test_macro_win_line_and_draw_match_completion() -> void:
+	var board_ui: BoardUI = _mount_board()
+	var won_board: UltimateBoard = _make_macro_win_board()
+	board_ui.bind_board(won_board)
+
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_false(sub_ui.is_highlighted_active(), "Finished match must clear active target highlights.")
+		if sub_idx in [0, 4, 8]:
+			assert_true(sub_ui.is_highlighted_win(), "Winning sub-board %d must highlight." % sub_idx)
+			_assert_color_approx(
+				sub_ui.get_frame_border_color(),
+				ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT,
+				"Winning sub-board %d border" % sub_idx
+			)
+		else:
+			assert_false(sub_ui.is_highlighted_win(), "Non-winning sub-board %d must not highlight." % sub_idx)
+			_assert_color_approx(
+				sub_ui.get_frame_border_color(),
+				ThemeConstants.COLOR_INACTIVE_SUBBOARD,
+				"Non-winning sub-board %d border" % sub_idx
+			)
+		for cell_idx: int in range(9):
+			assert_false(sub_ui.get_cell_ui(cell_idx).is_playable_cell(), "No cell playable after win.")
+
+	var draw_board: UltimateBoard = _make_macro_draw_board()
+	board_ui.bind_board(draw_board)
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_false(sub_ui.is_highlighted_active(), "Macro draw must clear active highlights.")
+		assert_false(sub_ui.is_highlighted_win(), "Macro draw must have no win highlights.")
+		assert_true(sub_ui.get_stamp_overlay().visible, "Macro draw sub-board %d must show DRAW overlay." % sub_idx)
+		assert_gt(sub_ui.get_micro_grid().modulate.a, 0.0, "Macro draw keeps underlying cells faintly visible.")
+		assert_lt(sub_ui.get_micro_grid().modulate.a, 1.0, "Macro draw dims underlying cells.")
+		for cell_idx: int in range(9):
+			assert_false(sub_ui.get_cell_ui(cell_idx).is_playable_cell(), "No cell playable after draw.")
+
+
+func test_cell_pressed_signal_strict_legal_move_and_interactivity_lock() -> void:
+	var board_ui: BoardUI = _mount_board()
+	var emitted: Array[Vector2i] = []
+	board_ui.cell_pressed.connect(func(sub_idx: int, cell_idx: int) -> void:
+		emitted.append(Vector2i(sub_idx, cell_idx))
+	)
+
+	# Unbound board emits nothing.
+	board_ui.bind_board(null)
+	board_ui.get_cell_ui(0, 0).emit_signal("pressed")
+	assert_eq(emitted.size(), 0, "Unbound board must not emit cell_pressed.")
+
+	var board: UltimateBoard = UltimateBoard.new()
+	board_ui.bind_board(board)
+
+	# Legal opening move emits cleanly.
+	board_ui.get_cell_ui(0, 4).emit_signal("pressed")
+	assert_eq(emitted.size(), 1, "Legal opening move must emit once.")
+	assert_eq(emitted[0], Vector2i(0, 4), "Emitted coordinates must match (0, 4).")
+
+	assert_true(board.make_move(0, 4), "Apply move (0, 4).")
+	board_ui.refresh_from_board()
+	emitted.clear()
+
+	# Occupied cell, wrong sub-board, and closed sub-board must not emit.
+	board_ui.get_cell_ui(0, 4).emit_signal("pressed")
+	board_ui.get_cell_ui(1, 0).emit_signal("pressed")
+	assert_eq(emitted.size(), 0, "Occupied or out-of-target cells must not emit cell_pressed.")
+
+	# Legal move inside forced sub-board 4 emits.
+	board_ui.get_cell_ui(4, 0).emit_signal("pressed")
+	assert_eq(emitted.size(), 1, "Legal move in forced target board must emit.")
+	assert_eq(emitted[0], Vector2i(4, 0), "Emitted coordinates must match (4, 0).")
+
+	# Interactivity lock blocks legal moves without altering bound board.
+	emitted.clear()
+	board_ui.set_interactive(false)
+	assert_false(board_ui.is_interactive(), "is_interactive() must reflect locked state.")
+	assert_false(board_ui.get_cell_ui(4, 0).is_playable_cell(), "Locked board marks cells unplayable.")
+	board_ui.get_cell_ui(4, 0).emit_signal("pressed")
+	assert_eq(emitted.size(), 0, "Locked BoardUI must not emit cell_pressed.")
+
+	# Re-enabling interactivity restores emission.
+	board_ui.set_interactive(true)
+	assert_true(board_ui.is_interactive(), "is_interactive() must reflect unlocked state.")
+	board_ui.get_cell_ui(4, 0).emit_signal("pressed")
+	assert_eq(emitted.size(), 1, "Unlocked BoardUI must emit cell_pressed again.")
+
+	# Closed sub-board cells and finished match cells must not emit.
+	emitted.clear()
+	board_ui.bind_board(_make_mixed_midgame_board())
+	board_ui.get_cell_ui(0, 3).emit_signal("pressed")
+	board_ui.get_cell_ui(1, 4).emit_signal("pressed")
+	board_ui.get_cell_ui(2, 0).emit_signal("pressed")
+	assert_eq(emitted.size(), 0, "Closed sub-boards must not emit cell_pressed.")
+
+	board_ui.bind_board(_make_macro_win_board())
+	board_ui.get_cell_ui(1, 0).emit_signal("pressed")
+	assert_eq(emitted.size(), 0, "Finished match must not emit cell_pressed.")
+
+
+func test_bundled_web_fonts_and_glyph_coverage() -> void:
+	var board_ui: BoardUI = _mount_board()
+	var required_glyphs: Array[String] = ["X", "O", "D", "R", "A", "W"]
+
+	var sample_cell: CellUI = board_ui.get_cell_ui(0, 0)
+	var cell_font: Font = sample_cell.get_mark_font()
+	_assert_bundled_font(cell_font, "CellUI mark font", required_glyphs)
+
+	var sample_sub: SubBoardUI = board_ui.get_sub_board_ui(0)
+	var stamp_font: Font = sample_sub.get_stamp_font()
+	_assert_bundled_font(stamp_font, "SubBoardUI stamp font", required_glyphs)
+
+	# Out-of-bounds accessors fail safely to null.
+	assert_null(board_ui.get_sub_board_ui(-1), "Negative sub-board index returns null.")
+	assert_null(board_ui.get_sub_board_ui(9), "Overflow sub-board index returns null.")
+	assert_null(board_ui.get_cell_ui(0, -1), "Negative cell index returns null.")
+	assert_null(board_ui.get_cell_ui(0, 9), "Overflow cell index returns null.")
+	assert_null(board_ui.get_cell_ui(9, 0), "Overflow sub-board in get_cell_ui returns null.")
+
+
+func _assert_bundled_font(font: Font, label: String, glyphs: Array[String]) -> void:
+	assert_not_null(font, "%s must not be null." % label)
+	assert_false(font is SystemFont, "%s must not be SystemFont." % label)
+	assert_true(font is FontVariation, "%s must be FontVariation." % label)
+	if font == null or not (font is FontVariation):
+		return
+
+	var fv: FontVariation = font as FontVariation
+	assert_not_null(fv.base_font, "%s must set base_font." % label)
+	if fv.base_font != null:
+		assert_eq(fv.base_font.resource_path, "res://assets/fonts/DejaVuSans.ttf", "%s base font path." % label)
+
+	var fb_paths: Array[String] = []
+	for fb: Font in fv.fallbacks:
+		if fb != null:
+			fb_paths.append(fb.resource_path)
+	assert_contains(fb_paths, "res://assets/fonts/NotoSansSymbols-Regular.ttf", "%s must fallback to NotoSansSymbols." % label)
+	assert_contains(fb_paths, "res://assets/fonts/DejaVuSans.ttf", "%s must fallback to DejaVuSans." % label)
+
+	for ch: String in glyphs:
+		assert_true(fv.has_char(ord(ch)), "%s must contain glyph '%s'." % [label, ch])

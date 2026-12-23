@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/cell_ui.gd" id="1_cell_ui"]
+
+[node name="CellUI" type="Button"]
+custom_minimum_size = Vector2(24, 24)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 0
+script = ExtResource("1_cell_ui")
