@@ -1,0 +1,260 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://resources/theme_1930s.tres" id="1_theme"]
+[ext_resource type="Script" path="res://scripts/gameplay_screen.gd" id="2_script"]
+[ext_resource type="Script" path="res://scripts/safe_area_layout.gd" id="3_safe_area"]
+[ext_resource type="FontFile" path="res://assets/fonts/DejaVuSans.ttf" id="4_dejavu"]
+[ext_resource type="FontFile" path="res://assets/fonts/NotoSansSymbols-Regular.ttf" id="5_symbols"]
+[ext_resource type="PackedScene" path="res://scenes/board.tscn" id="6_board"]
+[ext_resource type="PackedScene" path="res://scenes/pause_overlay.tscn" id="7_pause"]
+[ext_resource type="PackedScene" path="res://scenes/victory_overlay.tscn" id="8_victory"]
+[ext_resource type="PackedScene" path="res://scenes/statistics_screen.tscn" id="9_stats"]
+[ext_resource type="PackedScene" path="res://scenes/how_to_play_modal.tscn" id="10_how_to_play"]
+
+[sub_resource type="FontVariation" id="FontVariation_normal"]
+base_font = ExtResource("4_dejavu")
+fallbacks = Array[Font]([ExtResource("5_symbols"), ExtResource("4_dejavu")])
+
+[sub_resource type="FontVariation" id="FontVariation_bold"]
+base_font = ExtResource("4_dejavu")
+fallbacks = Array[Font]([ExtResource("5_symbols"), ExtResource("4_dejavu")])
+variation_embolden = 0.45
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud_banner"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.05490196, 0.05490196, 0.0627451, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_normal"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.10980392, 0.10980392, 0.11764706, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_hover"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.17254902, 0.17254902, 0.1882353, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_pressed"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.07843137, 0.07843137, 0.08627451, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="GameplayScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.07058824, 0.07058824, 0.07058824, 1)
+
+[node name="SafeAreaLayout" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+script = ExtResource("3_safe_area")
+base_margin_left = 24
+base_margin_top = 24
+base_margin_right = 24
+base_margin_bottom = 24
+
+[node name="ContentVBox" type="VBoxContainer" parent="SafeAreaLayout"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeaderRow" type="HBoxContainer" parent="SafeAreaLayout/ContentVBox"]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BackButton" type="Button" parent="SafeAreaLayout/ContentVBox/HeaderRow"]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 32
+text = "<"
+
+[node name="ModeLabel" type="Label" parent="SafeAreaLayout/ContentVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 22
+text = "VS. AI • EASY"
+vertical_alignment = 1
+clip_text = true
+
+[node name="TimerLabel" type="Label" parent="SafeAreaLayout/ContentVBox/HeaderRow"]
+custom_minimum_size = Vector2(132, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 22
+text = "00:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PauseButton" type="Button" parent="SafeAreaLayout/ContentVBox/HeaderRow"]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 26
+text = "||"
+
+[node name="SessionMenuButton" type="MenuButton" parent="SafeAreaLayout/ContentVBox/HeaderRow"]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 30
+theme_override_styles/normal = SubResource("StyleBoxFlat_menu_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_menu_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_menu_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_menu_hover")
+text = "☰"
+flat = false
+
+[node name="TurnRoutingBanner" type="PanelContainer" parent="SafeAreaLayout/ContentVBox"]
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud_banner")
+
+[node name="BannerVBox" type="VBoxContainer" parent="SafeAreaLayout/ContentVBox/TurnRoutingBanner"]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="TurnLabel" type="Label" parent="SafeAreaLayout/ContentVBox/TurnRoutingBanner/BannerVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 28
+text = "YOUR TURN (X)"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoutingLabel" type="Label" parent="SafeAreaLayout/ContentVBox/TurnRoutingBanner/BannerVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7019608, 0.7019608, 0.7019608, 1)
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 20
+text = "FREE MOVE - PLAY ANY OPEN BOARD"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BoardUI" parent="SafeAreaLayout/ContentVBox" instance=ExtResource("6_board")]
+layout_mode = 2
+
+[node name="BottomControlsRow" type="HBoxContainer" parent="SafeAreaLayout/ContentVBox"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="UndoButton" type="Button" parent="SafeAreaLayout/ContentVBox/BottomControlsRow"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.4
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 26
+text = "↺ Undo"
+
+[node name="StatsButton" type="Button" parent="SafeAreaLayout/ContentVBox/BottomControlsRow"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 24
+text = "Stats"
+
+[node name="RulesButton" type="Button" parent="SafeAreaLayout/ContentVBox/BottomControlsRow"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 24
+text = "Rules"
+
+[node name="PauseOverlay" parent="." instance=ExtResource("7_pause")]
+visible = false
+layout_mode = 1
+
+[node name="VictoryOverlay" parent="." instance=ExtResource("8_victory")]
+visible = false
+layout_mode = 1
+
+[node name="StatisticsScreen" parent="." instance=ExtResource("9_stats")]
+visible = false
+layout_mode = 1
+
+[node name="HowToPlayModal" parent="." instance=ExtResource("10_how_to_play")]
+visible = false
+layout_mode = 1

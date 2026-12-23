@@ -15,6 +15,9 @@ signal play_again_requested
 ## Emitted when the player enters Admire Board mode to inspect the final grid.
 signal admire_board_requested
 
+## Emitted when the player exits Admire Board mode back to the modal card or closes it.
+signal admire_mode_exited
+
 ## Emitted when the player opens Statistics for the completed match's bucket.
 signal statistics_requested(tab_key: String)
 
@@ -190,6 +193,7 @@ func exit_admire_mode() -> void:
 	if is_inside_tree() and _admire_board_button != null and is_instance_valid(_admire_board_button):
 		_admire_board_button.grab_focus()
 	print_debug("VictoryOverlay: Exited Admire Board mode.")
+	admire_mode_exited.emit()
 
 
 ## Returns `true` when the overlay is currently in Admire Board inspection mode.
@@ -200,9 +204,12 @@ func is_admiring_board() -> bool:
 ## Hides the overlay completely and resets Admire Board state back to card mode.
 func close_overlay() -> void:
 	_ensure_initialized()
+	var was_admiring: bool = _admiring_board
 	_apply_card_view()
 	visible = false
 	print_debug("VictoryOverlay: Closed.")
+	if was_admiring:
+		admire_mode_exited.emit()
 
 
 func _apply_card_view() -> void:
