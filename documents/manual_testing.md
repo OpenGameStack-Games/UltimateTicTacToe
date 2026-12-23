@@ -66,3 +66,19 @@ This document outlines the strict manual testing procedures required before any 
 - **Expected:** Undo reverts 1 half-move if invoked before the AI replies and 2 half-moves if invoked after the AI replies. When `human_mark == PLAYER_O` and only the AI's opening `X` move is on the board, `can_undo()` strictly returns `false` and `undo()` refuses to mutate state.
 - **Step 3 (vs. AI Expert):** Record multiple moves in `vs_ai` (`"expert"`) and inspect `can_undo()` / `undo(board)`.
 - **Expected:** `can_undo()` always returns `false` and `undo()` returns `false` without mutating board state or history.
+
+## Test 3.1: Focus-Aware Match Timer & Wake Lock
+- **Automated Verification:** Covered by `game/tests/test_time_manager.gd`.
+- **Step 1 (Timer Formatting & Accumulation):** Start a timed match (or verify `TimeManagerAutoLoad` via `GameplayScreen` once integrated) and let it run across whole-second intervals, including crossing `60` seconds (`01:00`) and `3600` seconds (`01:00:00`).
+- **Expected:** Timer formats as `MM:SS` below `3600` seconds and `HH:MM:SS` at `3600` seconds and above, advancing strictly on whole-second ticks only while running, focused, and unpaused.
+- **Step 2 (Focus Loss & Manual Pause Preservation):** Switch to another app/window or background the Android app during active play, then return focus. Next, manually pause the match (`pause()` / `PauseOverlay`), switch away and return focus, and finally resume.
+- **Expected:** Backgrounding or focus loss automatically pauses counting without setting manual pause, and focus return resumes counting automatically only when not manually paused. Manual pause remains active across focus round-trips until explicitly resumed.
+- **Step 3 (Mobile Wake Lock):** On a physical Android device during active focused unpaused gameplay, wait past the OS idle screen-dim timeout; then pause or background the app.
+- **Expected:** `DisplayServer.screen_set_keep_on(true)` keeps the screen awake only during active focused unpaused gameplay and releases immediately (`false`) on manual pause, focus loss, `stop()`, `reset()`, or exit.
+
+## Test 5.2: Segregated Lifetime Statistics Persistence & Recovery
+- **Automated Verification:** Covered by `game/tests/test_stats_manager.gd`.
+- **Step 1 (Bucket Isolation & Integer Formatting):** Record matches across multiple AI difficulties (`easy`, `medium`, `hard`, `expert`) and `pass_and_play`, then restart the app and inspect statistics.
+- **Expected:** Each AI tier (`games_played`, `wins`, `losses`, `draws`, `win_rate_percent`, `current_streak`, `best_streak`, `fastest_win_seconds`) and `pass_and_play` (`games_played`, `x_wins`, `o_wins`, `draws`) remain strictly isolated and persist across restarts; all counts render as whole integers (no `.0` floats), and `fastest_win_seconds` formats as `--:--` when `wins == 0`.
+- **Step 2 (Corrupt or Missing File Recovery):** Delete `user://stats.json` or replace its contents with empty text, malformed JSON (`{bad json`), or a non-Dictionary JSON value (`[1, 2, 3]`), then launch the app.
+- **Expected:** `StatsManager` logs a `push_warning(...)`, recovers cleanly to zeroed default buckets across all 5 categories without crashing, and writes future updates atomically via `stats.json.tmp`.
