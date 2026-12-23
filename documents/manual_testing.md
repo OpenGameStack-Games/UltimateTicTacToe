@@ -67,6 +67,15 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 3 (vs. AI Expert):** Record multiple moves in `vs_ai` (`"expert"`) and inspect `can_undo()` / `undo(board)`.
 - **Expected:** `can_undo()` always returns `false` and `undo()` returns `false` without mutating board state or history.
 
+## Test 3.0: UltimateAI Difficulty Tiers, Tactical Play & Performance Budgets (Domain / Headless)
+- **Automated Verification:** Covered by `game/tests/test_ultimate_ai.gd`.
+- **Step 1 (Legality, Non-Mutation & Deterministic Replay):** Run `choose_move()` across `"easy"`, `"medium"`, `"hard"`, and `"expert"` on opening Free Moves, forced sub-board routing, Free Move fallback after closed-board routing, and terminal boards (`MATCH_WON_X`, `MATCH_WON_O`, `MATCH_DRAW`), as well as with two identically seeded `RandomNumberGenerator` instances (`seed = 12345`).
+- **Expected:** Every active-board call returns a valid `{"sub_board": int, "cell": int}` present in `board.get_legal_moves()` without mutating the caller `UltimateBoard`, terminal/null/invalid calls return `{"sub_board": -1, "cell": -1}`, and identical seeds produce identical multi-turn move sequences.
+- **Step 2 (Difficulty Progression & Tactical Avoidance):** Evaluate boards with immediate macro wins, opponent macro win threats, fatal routing moves, and Free-Move traps (including closed-board routing and self-routing local captures), plus multi-game alternating-side head-to-head matches against `"easy"`.
+- **Expected:** `"easy"` plays forgivingly while occasionally taking local wins/blocks; `"medium"` captures macro wins, avoids fatal replies, and penalizes unsafe routing; `"hard"` and `"expert"` immediately take macro wins, block direct macro threats, avoid routing into fatal macro losses, and strongly outperform `"easy"`; `"expert"` reliably avoids Free-Move traps.
+- **Step 3 (Responsive Latency & Budget Fallback):** Execute `"expert"` on an open 81-move Free Move board, forced-board positions, and tight `max_nodes_expert` / `max_time_ms_expert` limits (`1`).
+- **Expected:** Moves complete within interactive frame budgets without freezing or throwing errors, and mid-search budget termination safely returns a legal move from the last completed depth or root ordering fallback.
+
 ## Test 3.1: Focus-Aware Match Timer & Wake Lock
 - **Automated Verification:** Covered by `game/tests/test_time_manager.gd`.
 - **Step 1 (Timer Formatting & Accumulation):** Start a timed match (or verify `TimeManagerAutoLoad` via `GameplayScreen` once integrated) and let it run across whole-second intervals, including crossing `60` seconds (`01:00`) and `3600` seconds (`01:00:00`).
