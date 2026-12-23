@@ -107,6 +107,24 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 4 (Sub-Board Stamps, Underlying Micro Inspection & Macro Win Highlight):** Trigger `WON_X`, `WON_O`, and `DRAW` sub-boards, then complete a 3-in-a-row macro win (`MATCH_WON_X` / `MATCH_WON_O`) and a `MATCH_DRAW`.
 - **Expected:** `WON_X` and `WON_O` render chunky 1930s rubber-hose stamps with ink outlines and drop shadows, and `DRAW` renders a centered `"DRAW"` badge, all with `MOUSE_FILTER_IGNORE` while underlying micro marks remain faintly readable (`modulate.a = 0.28`). Macro win clears active-turn highlights and highlights all 3 `winning_macro_line` sub-boards (frame + stamp halo) in `#f57c00`; `MATCH_DRAW` clears active and win highlights cleanly.
 
+## Test 4.6A: 1930s Portrait Main Menu Layout, Dynamic Resume Slots & Modal Coordination
+- **Automated Verification:** Covered by `game/tests/test_main_menu.gd`.
+- **Step 1 (Portrait Layout & Typography):** Launch the app (`game/scenes/main.tscn` -> `game/scenes/main_menu.tscn`) at `720x1280` portrait resolution.
+- **Expected:** `MainMenu` renders on `#121212` with `SafeAreaLayout` margins (`32` L/R, `48` T/B), static `216x216` monochrome mascot (`icon.png`), faux-bold `"ULTIMATE TIC-TAC-TOE"` title and `"Nine Boards. One Crown."` subtitle, five `74px` primary buttons (`Easy`, `Medium`, `Hard`, `Expert`, `Pass & Play`), `HSeparator` (`MenuSeparator`), and three `64px` secondary buttons (`Statistics`, `How to Play`, `Credits`), with zero scrollbars, zero overlap, and zero clipping.
+- **Step 2 (Dynamic Per-Slot Resume Labels):** Create active `IN_PROGRESS` saves across individual slots (`easy`, `medium`, `hard`, `expert`, `pass_and_play`), return focus to the app or reopen the Main Menu, and inspect button labels; then tap any `"Resume ..."` button.
+- **Expected:** Only slots with active `IN_PROGRESS` saves display `"Resume Easy"`, `"Resume Medium"`, `"Resume Hard"`, `"Resume Expert"`, or `"Resume Pass & Play"` (slots with no save or `COMPLETED` saves keep their base label). Tapping a `"Resume ..."` button immediately restores the saved slot in `GameManager` and transitions to `GameplayScreen` without opening `PlayAsModal`.
+- **Step 3 (Secondary Modal Coordination):** Open `Statistics`, then open `How to Play`, then open `Credits`, and then tap a fresh AI difficulty button (`Easy`).
+- **Expected:** Each newly opened modal automatically closes any previously open sibling modal so only one overlay is visible at a time.
+
+## Test 4.6B: Compact "Play As" Side-Selection Popup & Direct Pass & Play Launch
+- **Automated Verification:** Covered by `test_fresh_ai_flow_opens_play_as_and_launches_each_side`, `test_play_as_modal_dismissal_paths`, and `test_fresh_pass_and_play_skips_play_as_modal` in `game/tests/test_main_menu.gd`.
+- **Step 1 (Play As Popup & Side Selection):** On a fresh slot (no save), tap `Easy`, `Medium`, `Hard`, or `Expert`, then select `X (First)`, `O (Second)`, or `Random`.
+- **Expected:** `PlayAsModal` opens over a `0.94`-alpha `#121212` backdrop with a `560px` `#0e0e10` card (`3px` white border, `12px` corners), faux-bold `"PLAY AS"` title, crisp `"✕"` close glyph, matching difficulty subtitle, `2px` separator, `X (First)`, `O (Second)`, `Random`, and `Cancel`. Selecting a side hides the popup, starts the AI match in `GameManager` with `TimeManager.start(0)`, and transitions to `GameplayScreen`.
+- **Step 2 (Dismissal Paths):** Open `PlayAsModal` and dismiss it separately via `Cancel`, top-right `"✕"`, `Escape` (`ui_cancel`), and Android hardware Back (`NOTIFICATION_WM_GO_BACK_REQUEST`).
+- **Expected:** Each dismissal path hides `PlayAsModal` cleanly without starting a match or transitioning scenes.
+- **Step 3 (Direct Pass & Play Launch):** With no `"pass_and_play"` save present, tap `Pass & Play`.
+- **Expected:** `PlayAsModal` does not open; `GameManager.start_pass_and_play_match()` and `TimeManager.start(0)` start immediately and transition directly to `GameplayScreen`.
+
 ## Test 4.7A: Board-Concealing Pause Overlay
 - **Automated Verification:** Covered by `test_pause_overlay_layout_concealment_and_fonts`, `test_pause_overlay_interactions_and_escape_back`, and `test_pause_overlay_three_step_autoload_lookup` in `game/tests/test_gameplay_overlays.gd`.
 - **Step 1 (100% Opaque Concealment & Typography):** Open `game/scenes/pause_overlay.tscn` over an active `9x9` board at `720x1280` portrait (or tap Pause during gameplay once `GameplayScreen` is wired).

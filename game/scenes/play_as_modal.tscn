@@ -1,0 +1,165 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://resources/theme_1930s.tres" id="1_theme"]
+[ext_resource type="Script" path="res://scripts/play_as_modal.gd" id="2_script"]
+[ext_resource type="Script" path="res://scripts/safe_area_layout.gd" id="3_safe_area"]
+[ext_resource type="FontFile" path="res://assets/fonts/DejaVuSans.ttf" id="4_dejavu"]
+[ext_resource type="FontFile" path="res://assets/fonts/NotoSansSymbols-Regular.ttf" id="5_symbols"]
+
+[sub_resource type="FontVariation" id="FontVariation_normal"]
+base_font = ExtResource("4_dejavu")
+fallbacks = Array[Font]([ExtResource("5_symbols"), ExtResource("4_dejavu")])
+
+[sub_resource type="FontVariation" id="FontVariation_bold"]
+base_font = ExtResource("4_dejavu")
+fallbacks = Array[Font]([ExtResource("5_symbols"), ExtResource("4_dejavu")])
+variation_embolden = 0.45
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card_panel"]
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+bg_color = Color(0.05490196, 0.05490196, 0.0627451, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="PlayAsModal" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.07058824, 0.07058824, 0.07058824, 0.94)
+
+[node name="SafeAreaLayout" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 48
+script = ExtResource("3_safe_area")
+base_margin_left = 32
+base_margin_top = 48
+base_margin_right = 32
+base_margin_bottom = 48
+
+[node name="CardCenter" type="CenterContainer" parent="SafeAreaLayout"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="CardPanel" type="PanelContainer" parent="SafeAreaLayout/CardCenter"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card_panel")
+
+[node name="ContentVBox" type="VBoxContainer" parent="SafeAreaLayout/CardCenter/CardPanel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeaderRow" type="HBoxContainer" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderSpacer" type="Control" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/HeaderRow"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="TitleLabel" type="Label" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 44
+text = "PLAY AS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CloseButton" type="Button" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/HeaderRow"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 28
+text = "✕"
+
+[node name="DifficultyLabel" type="Label" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7019608, 0.7019608, 0.7019608, 1)
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 24
+text = "Easy"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HeaderSeparator" type="HSeparator" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+
+[node name="ChoicesVBox" type="VBoxContainer" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PlayAsXButton" type="Button" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/ChoicesVBox"]
+custom_minimum_size = Vector2(0, 74)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 28
+text = "X (First)"
+
+[node name="PlayAsOButton" type="Button" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/ChoicesVBox"]
+custom_minimum_size = Vector2(0, 74)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 28
+text = "O (Second)"
+
+[node name="PlayAsRandomButton" type="Button" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/ChoicesVBox"]
+custom_minimum_size = Vector2(0, 74)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 28
+text = "Random"
+
+[node name="CancelButton" type="Button" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.7019608, 0.7019608, 0.7019608, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 26
+text = "Cancel"
