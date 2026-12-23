@@ -158,7 +158,8 @@ This document acts as the definitive source of truth for **Ultimate Tic-Tac-Toe*
   - Scene transitions and packaged asset existence checks use `change_scene_to_file()` and `ResourceLoader.exists()` (never `FileAccess.file_exists()` on `res://` scenes/resources, which get remapped in exported `.pck` builds).
 - **REQ-6.3 - Android 16 KiB Alignment & Release Workflows:**
   - Exported as `UltimateTicTacToe.aab` (`min_sdk=24`, `target_sdk=36`, `gradle_build/export_debug_symbols=true`) and verified via `scripts/validate_android_16kb.py`, `bundletool`, and `zipalign -c -P 16 -v 4`.
-  - GitHub Actions pipelines cover PR/branch testing (`ci.yml`), GitHub Release Android bundle & debug symbol publishing (`android_release.yml`), Google Play track deployment (`play_release.yml` targeting `com.AudrainEntertainment.UltimateTicTacToe` with safe `env:` secret guards), and Web/Itch.io deployment (`web_release.yml`).
+  - GitHub Actions pipelines cover PR/branch testing (`ci.yml`), GitHub Release Android bundle & debug symbol publishing (`android_release.yml`), Google Play track deployment (`play_release.yml`), and Web/Itch.io deployment (`web_release.yml`).
+  - `play_release.yml` triggers on `v*` tag pushes and `workflow_dispatch` (with required `track` choices `internal`, `alpha`, `beta`, `production`, defaulting to `production`), enforces least-privilege `permissions: contents: read`, targets `com.AudrainEntertainment.UltimateTicTacToe` with `env:`-bound secret guards, and omits `softprops/action-gh-release` so `android_release.yml` remains the single owner of GitHub Release asset uploads.
 
 ---
 
