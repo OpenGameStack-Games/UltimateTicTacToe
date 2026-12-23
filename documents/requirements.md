@@ -72,14 +72,15 @@ This document acts as the definitive source of truth for **Ultimate Tic-Tac-Toe*
 
 ### 4.1 Theme Palette & Typography
 - **REQ-4.1 - 1930s Monochrome Palette & Functional Gameplay Accents (`theme_1930s.tres` & `theme_constants.gd`):**
-  - Assigned via `gui/theme/custom="res://resources/theme_1930s.tres"` alongside `gui/theme/custom_font="res://resources/default_font.tres"`, backed by strictly typed constants in `ThemeConstants` (`game/scripts/theme_constants.gd`):
+  - Assigned via `gui/theme/custom="res://resources/theme_1930s.tres"` alongside `gui/theme/custom_font="res://resources/default_font.tres"`, backed by strictly typed constants and font constructors in `ThemeConstants` (`game/scripts/theme_constants.gd`, `extends RefCounted`):
     - **Primary Background (`COLOR_BG_DARK = Color("#121212")`):** OLED-friendly dark charcoal background matching boot splash and clear color.
-    - **Panel & Surface Fills:** Deep ink panel background (`#0e0e10`), interactive cell/button surface (`#1c1c1e` / `#222222`), hover surface (`#2c2c30`), and dimmed inactive sub-board surface (`#161618`).
-    - **Foreground & Borders (`COLOR_FOREGROUND = Color("#ffffff")`):** Crisp white borders (`2px` buttons with `8px` corners, `3px` modal panels with `12px` corners, `2px` `HSeparator` lines) and high-contrast white typography (`#b3b3b3` muted secondary ink).
+    - **Panel & Button Surfaces:** Deep ink panel background (`COLOR_PANEL_BG = Color("#0e0e10")`), normal interactive button surface (`COLOR_BUTTON_NORMAL = Color("#1c1c1e")`), hover/focus button surface (`COLOR_BUTTON_HOVER = Color("#2c2c30")`), and pressed/disabled button surface (`COLOR_BUTTON_PRESSED = Color("#141416")`).
+    - **Foreground, Typography & Geometry:** Crisp white borders and primary foreground ink (`COLOR_FOREGROUND = Color("#ffffff")`), muted/disabled text ink (`COLOR_TEXT_MUTED = Color("#b3b3b3")`), and shared border/corner constants matching `theme_1930s.tres` (`BORDER_WIDTH_BUTTON = 2`, `CORNER_RADIUS_BUTTON = 8`, `BORDER_WIDTH_PANEL = 3`, `CORNER_RADIUS_PANEL = 12`, `SEPARATOR_THICKNESS = 2`).
     - **Strictly Functional Gameplay Highlights:** Chromatic accent colors are prohibited in general menu chrome and reserved strictly for high-clarity board cues on mobile portrait screens:
-      - **Active Target Sub-Board Highlight:** Warm vintage gold/amber or flat orange frame illumination (`#f57c00` / `#d4a017`) around the forced target sub-board (or all still-open sub-boards during a Free Move), paired with subtle dimming on inactive/non-playable sub-boards so legal moves are obvious at a glance.
-      - **Last-Move Indicator:** Distinct highlight tint/ring on the most recently played micro cell so players immediately see where the opponent (especially AI) just played and why play routed to the active sub-board.
-      - **Macro Win Line / Victory Accent:** Crisp highlight across the winning 3 macro sub-boards on match completion.
+      - **Active Target Sub-Board Highlight (`COLOR_ACTIVE_BOARD_HIGHLIGHT = Color("#f57c00")`):** Warm vintage orange frame illumination around the forced target sub-board (or all still-open sub-boards during a Free Move), paired with dimmed inactive/closed sub-board surfaces (`COLOR_INACTIVE_SUBBOARD = Color("#161618")` and `COLOR_INACTIVE_SUBBOARD_TINT = Color("#555558")`) so legal moves are obvious at a glance.
+      - **Last-Move Indicator (`COLOR_LAST_MOVE_HIGHLIGHT = Color("#d4a017")`):** Warm vintage gold highlight tint/ring on the most recently played micro cell so players immediately see where the opponent (especially AI) just played and why play routed to the active sub-board.
+      - **Macro Win Line / Victory Accent (`COLOR_WIN_LINE_HIGHLIGHT = Color("#f57c00")`):** High-contrast highlight across the winning 3 macro sub-boards on match completion.
+    - **Bundled Font Helper API:** Exposes `create_font_variation(embolden: float = 0.0) -> FontVariation`, `create_normal_font() -> FontVariation`, and `create_bold_font() -> FontVariation` (`FAUX_BOLD_EMBOLDEN = 0.45`), binding `res://assets/fonts/DejaVuSans.ttf` as `base_font` and `[res://assets/fonts/NotoSansSymbols-Regular.ttf, res://assets/fonts/DejaVuSans.ttf]` in `fallbacks` (never `SystemFont`).
 - **REQ-4.2 - Bundled Font Stack & Web/HTML5 Symbol Fallbacks:**
   - Browser WASM exports cannot access host OS fonts. Both `res://resources/default_font.tres` and `res://resources/theme_1930s.tres` bind `base_font = res://assets/fonts/DejaVuSans.ttf` with `res://assets/fonts/NotoSansSymbols-Regular.ttf` and `res://assets/fonts/DejaVuSans.ttf` in their `FontVariation` `fallbacks` array (never `SystemFont`).
   - Every Unicode symbol rendered in UI controls (`<`, `|`, `☰`, `✕`, `▸`, `▾`, `★`, `↺`, `↻`, `⌫`, `▶`, `→`, `•`) must be verified via `font.has_char(ord(ch))` in unit tests.
@@ -95,8 +96,12 @@ This document acts as the definitive source of truth for **Ultimate Tic-Tac-Toe*
   - **Drawn Sub-Board State (`DRAW`):** Displays a clean, dimmed closed-board treatment (such as a subtle `"DRAW"` / neutral tied badge with faint underlying cells) clearly distinguishing drawn sub-boards from open or captured sub-boards.
 
 ### 4.3 Mascot, Screens & Modal Overlays
-- **REQ-4.5 - 1930s Mascot & Adaptive Icons:**
-  - Custom 1930s rubber-hose monochrome branding across boot splash (`#121212` background + `res://assets/icons/icon.png`), `512x512` `icon.png`, `432x432` Android Adaptive Icon (`icon_foreground.png` centered inside the inner 66% safe zone + `#121212` `icon_background.png`), Main Menu centerpiece, Pause Overlay, and Victory/Draw Overlay.
+- **REQ-4.5 - 1930s Mascot, Adaptive Icons & Studio Attribution Badge:**
+  - Custom 1930s rubber-hose monochrome Ultimate Tic-Tac-Toe emblem depicting two gloved hands placing `X` and `O` pieces onto a 3x3-of-3x3 board (`R == G == B` across all non-transparent pixels, zero chromatic pixels), used across boot splash (`#121212` background + `res://assets/icons/icon.png`), launcher icons, Main Menu centerpiece, Pause Overlay, and Victory/Draw Overlay:
+    - `game/assets/icons/icon.png`: `512x512` RGBA PNG with transparent outer corners.
+    - `game/assets/icons/icon_foreground.png`: `432x432` RGBA PNG with transparent background and all non-transparent artwork strictly contained inside Android's inner 66% circular safe mask zone (`284x284` diameter, radial distance `r <= 142.0` px from center `(216, 216)`).
+    - `game/assets/icons/icon_background.png`: `432x432` solid `#121212` PNG.
+  - Official circular monochrome studio badge `game/assets/icons/AudrainEntertainment.png` stored directly in Git alongside the launcher icons.
 - **REQ-4.6 - Main Menu Screen & Play-As Popup (`res://scenes/main_menu.tscn`):**
   - Root entry scene (`res://scenes/main.tscn` -> `res://scenes/main_menu.tscn`) featuring the 1930s mascot centerpiece, game title, five direct primary mode buttons matching `Sudoku`'s streamlined layout, an `HSeparator`, and three secondary utility buttons:
     1. **Primary Mode Buttons:** **`Easy`**, **`Medium`**, **`Hard`**, **`Expert`**, and **`Pass & Play`**.
@@ -118,7 +123,7 @@ This document acts as the definitive source of truth for **Ultimate Tic-Tac-Toe*
   - Full-rect `100%` opaque `#121212` view tracking segregated metrics across each AI difficulty tier (`Easy`, `Medium`, `Hard`, `Expert`) plus **Pass & Play** local match counts (`Games Played`, `X Wins`, `O Wins`, `Draws`).
   - AI tier metrics display: **Games Played**, **Wins**, **Losses**, **Draws**, **Win Rate `%`**, **Current Streak**, **Best Streak**, and **Fastest Win Time (`MM:SS` or `--:--`)**.
 - **REQ-4.9 - How to Play & Credits Modals (`res://scenes/how_to_play_modal.tscn` & `res://scenes/credits_modal.tscn`):**
-  - **How to Play Modal:** Full-viewport 1930s card using auto-scaling `RulesTextScaler` (`scroll_active = false`) concisely explaining macro/micro `3x3` grids, Sub-Board Routing, Capturing Sub-Boards, and the Free Move Rule, dismissed via `"Got It!"`, `Escape`, or Android Back.
+  - **How to Play Modal:** Full-viewport 1930s card using `RulesTextScaler` (`game/scripts/rules_text_scaler.gd`, `extends RichTextLabel` with `scroll_active = false`, `bbcode_enabled = true`, `max_font_size = 30`, `min_font_size = 14`, `ThemeConstants` normal and faux-bold `0.45` fallback fonts, `set_rules_text(bbcode_text: String) -> int`, and `scale_text_to_fit() -> int`) concisely explaining macro/micro `3x3` grids, Sub-Board Routing, Capturing Sub-Boards, and the Free Move Rule, dismissed via `"Got It!"`, `Escape`, or Android Back.
   - **Credits Modal:** Full-viewport 1930s card with monochrome studio badges and external links (`OS.shell_open()`, zero raw URL text in labels) for **Open Game Stack** (`https://opengamestack.org/`), **Audrain Entertainment** (`https://audrain.games/`), and the open-source **GitHub** repository (`https://github.com/OpenGameStack-Games/UltimateTicTacToe`).
 
 ---
@@ -151,8 +156,9 @@ This document acts as the definitive source of truth for **Ultimate Tic-Tac-Toe*
 
 ## 6. Platform Specifics, Export & CI/CD
 
-- **REQ-6.1 - Portrait Display, Renderer & Power Efficiency:**
-  - Logical viewport locked to `720x1280` portrait (`window/handheld/orientation=1`, `window/stretch/mode="canvas_items"`, `window/stretch/aspect="expand"`), `screen/immersive_mode=false` so Android status and navigation bars remain visible, and `SafeAreaLayout` inset handling on all top-level screens.
+- **REQ-6.1 - Portrait Display, Safe-Area Layout, Renderer & Power Efficiency:**
+  - Logical viewport locked to `720x1280` portrait (`window/handheld/orientation=1`, `window/stretch/mode="canvas_items"`, `window/stretch/aspect="expand"`), `screen/immersive_mode=false` so Android status and navigation bars remain visible, and `SafeAreaLayout` (`game/scripts/safe_area_layout.gd`, `extends MarginContainer`) inset handling on all top-level screens.
+  - `SafeAreaLayout` exposes exportable `base_margin_left`, `base_margin_top`, `base_margin_right`, and `base_margin_bottom` design margins, `static func calculate_safe_insets(safe_area: Rect2i, screen_size: Vector2i, logical_size: Vector2, is_headless: bool = false, window_origin: Vector2i = Vector2i.ZERO) -> Dictionary`, `apply_safe_area_margins()`, and `apply_insets(insets: Dictionary)`, updating margins automatically in `_ready()` and `NOTIFICATION_RESIZED` with a `DisplayServer.get_name() == "headless"` guard.
   - `renderer/rendering_method="gl_compatibility"`, `renderer/rendering_method.mobile="gl_compatibility"`, `window/vsync/vsync_mode=1`, and `window/touchscreen/emulate_touch_from_mouse=true`.
 - **REQ-6.2 - Export Packaging & Resource Access:**
   - Both `Android` (`preset.0`) and `Web` (`preset.1`) include `*.ttf, *.txt, *.json` in `include_filter` in `game/export_presets.cfg`.
@@ -166,5 +172,5 @@ This document acts as the definitive source of truth for **Ultimate Tic-Tac-Toe*
 
 ## 7. Asset Management and Git Storage
 
-- **Template & Core Branding Assets in Git:** Starter fonts in `game/assets/fonts/` (`DejaVuSans.ttf`, `NotoSansSymbols-Regular.ttf`) and icons/badges in `game/assets/icons/` (`icon.png`, `icon_foreground.png`, `icon_background.png`, `OpenGameStack.png`, `OpenGameStackMonoChrome.png`, `AudrainEntertainment.png`, `github_icon.png`, `web_icon.png`) are stored directly in standard Git history (`filter: unset`) to prevent LFS 404 pointer errors across clones and headless CI runs.
+- **Template & Core Branding Assets in Git:** Starter fonts in `game/assets/fonts/` (`DejaVuSans.ttf`, `NotoSansSymbols-Regular.ttf`), icons/badges in `game/assets/icons/` (`icon.png`, `icon_foreground.png`, `icon_background.png`, `OpenGameStack.png`, `OpenGameStackMonoChrome.png`, `AudrainEntertainment.png`, `github_icon.png`, `web_icon.png`), and `.gd.uid` metadata files are stored directly in standard Git history (`filter: unset`) to prevent LFS 404 pointer errors across clones and headless CI runs (while generated `*.import` metadata files are gitignored via `.gitignore`).
 - **Large Binary Media via Git LFS:** User-added large binary media (audio, high-res source archives, video, 3D models) use Git LFS per `.gitattributes` (`git lfs install`).
