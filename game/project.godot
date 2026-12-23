@@ -22,6 +22,8 @@ config/icon="res://assets/icons/icon.png"
 [autoload]
 
 McpInteractionServer="*res://autoloads/mcp_interaction_server.gd"
+TimeManager="*res://autoloads/time_manager.gd"
+StatsManager="*res://autoloads/stats_manager.gd"
 
 [display]
 
