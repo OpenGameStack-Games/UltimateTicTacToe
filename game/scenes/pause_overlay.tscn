@@ -1,0 +1,193 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://resources/theme_1930s.tres" id="1_theme"]
+[ext_resource type="Script" path="res://scripts/pause_overlay.gd" id="2_script"]
+[ext_resource type="Script" path="res://scripts/safe_area_layout.gd" id="3_safe_area"]
+[ext_resource type="FontFile" path="res://assets/fonts/DejaVuSans.ttf" id="4_dejavu"]
+[ext_resource type="FontFile" path="res://assets/fonts/NotoSansSymbols-Regular.ttf" id="5_symbols"]
+[ext_resource type="Texture2D" path="res://assets/icons/icon.png" id="6_mascot"]
+
+[sub_resource type="FontVariation" id="FontVariation_normal"]
+base_font = ExtResource("4_dejavu")
+fallbacks = Array[Font]([ExtResource("5_symbols"), ExtResource("4_dejavu")])
+
+[sub_resource type="FontVariation" id="FontVariation_bold"]
+base_font = ExtResource("4_dejavu")
+fallbacks = Array[Font]([ExtResource("5_symbols"), ExtResource("4_dejavu")])
+variation_embolden = 0.45
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card_panel"]
+content_margin_left = 32.0
+content_margin_top = 36.0
+content_margin_right = 32.0
+content_margin_bottom = 36.0
+bg_color = Color(0.05490196, 0.05490196, 0.0627451, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_inverted_normal"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_inverted_hover"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.8627451, 0.8627451, 0.8627451, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_inverted_pressed"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.7019608, 0.7019608, 0.7019608, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="PauseOverlay" type="Control"]
+visible = false
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.07058824, 0.07058824, 0.07058824, 1)
+
+[node name="SafeAreaLayout" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 48
+script = ExtResource("3_safe_area")
+base_margin_left = 32
+base_margin_top = 48
+base_margin_right = 32
+base_margin_bottom = 48
+
+[node name="CardCenter" type="CenterContainer" parent="SafeAreaLayout"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="CardPanel" type="PanelContainer" parent="SafeAreaLayout/CardCenter"]
+custom_minimum_size = Vector2(580, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card_panel")
+
+[node name="ContentVBox" type="VBoxContainer" parent="SafeAreaLayout/CardCenter/CardPanel"]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="MascotTexture" type="TextureRect" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+custom_minimum_size = Vector2(180, 180)
+layout_mode = 2
+size_flags_horizontal = 4
+texture = ExtResource("6_mascot")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleLabel" type="Label" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 52
+text = "PAUSED"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ModeSubtitleLabel" type="Label" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7019608, 0.7019608, 0.7019608, 1)
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 24
+text = "VS. AI - EASY"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="HeaderSeparator" type="HSeparator" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+
+[node name="ButtonsVBox" type="VBoxContainer" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ResumeButton" type="Button" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.07058824, 0.07058824, 0.07058824, 1)
+theme_override_colors/font_focus_color = Color(0.07058824, 0.07058824, 0.07058824, 1)
+theme_override_colors/font_pressed_color = Color(0.07058824, 0.07058824, 0.07058824, 1)
+theme_override_colors/font_hover_color = Color(0.07058824, 0.07058824, 0.07058824, 1)
+theme_override_fonts/font = SubResource("FontVariation_bold")
+theme_override_font_sizes/font_size = 32
+theme_override_styles/normal = SubResource("StyleBoxFlat_inverted_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_inverted_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_inverted_hover")
+theme_override_styles/focus = SubResource("StyleBoxFlat_inverted_hover")
+text = "▶ Resume"
+
+[node name="MainMenuButton" type="Button" parent="SafeAreaLayout/CardCenter/CardPanel/ContentVBox/ButtonsVBox"]
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("FontVariation_normal")
+theme_override_font_sizes/font_size = 30
+text = "Main Menu"
