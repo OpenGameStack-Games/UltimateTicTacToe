@@ -15,6 +15,19 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 3:** (Template Instantiation Verification) Instantiate a fresh test repository from this template on GitHub using "Use this template" or clone without LFS endpoints.
 - **Expected:** Godot headless editor import (`godot --headless --editor --quit --path game`) succeeds without 404 asset download failures or missing font/icon resource errors.
 
+## Test 0.3: Google Play Release Workflow & Hardened Platform Config Verification
+- **Step 1:** On GitHub Actions, open **Google Play Build & Release** (`play_release.yml`) and click **Run workflow** (`workflow_dispatch`). Inspect the `track` dropdown options.
+- **Expected:** The `track` selector is required, defaults to `production`, and offers `internal`, `alpha`, `beta`, and `production`.
+- **Step 2:** Trigger `play_release.yml` in an environment (such as a fork or staging repository) where `KEYSTORE_BASE64` and/or `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secrets are unset.
+- **Expected:** The workflow completes without syntax or permission failures: `Verify 16 KB Native Library Support` and `Upload Artifact` (`UltimateTicTacToe-Android`) execute normally, while `Sign App Bundle` and `Deploy to Google Play` skip cleanly via their `env:` secret guards.
+- **Step 3:** Locally run both hardened validation suites:
+  ```powershell
+  python -m unittest discover -s scripts -p "test_*.py" -v
+  godot --headless --editor --quit --path game
+  godot --headless --path game -s res://tests/test_runner.gd
+  ```
+- **Expected:** All Python workflow and 16 KiB validator tests pass (`0` failures), and Godot headless tests pass (`0 Failed`), validating `com.AudrainEntertainment.UltimateTicTacToe`, `UltimateTicTacToe.aab`, dummy keystore placeholders, `720x1280` portrait viewport, VSync (`1`), and `#121212` splash/clear colors.
+
 
 ## Test 1.0: Launch & Boot
 - **Step 1:** Open the app.
