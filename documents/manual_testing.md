@@ -33,6 +33,15 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 1:** Open the app.
 - **Expected:** The app boots to the main menu without crashing.
 
+## Test 1.1: 1930s Monochrome Theme, Adaptive Mascot Icons, Studio Badge & Layout Helpers
+- **Automated Verification:** Covered by `game/tests/test_theme_and_helpers.gd`.
+- **Step 1 (Adaptive Mascot Icons & Studio Badge):** Inspect `game/assets/icons/icon.png` (`512x512`), `icon_foreground.png` (`432x432`), `icon_background.png` (`432x432`), and `AudrainEntertainment.png` visually and via Android adaptive icon preview/device launcher.
+- **Expected:** `icon.png` and `icon_foreground.png` display the 1930s rubber-hose gloved-hands `X`/`O` Ultimate Tic-Tac-Toe emblem in pure monochrome (`R == G == B`) with transparent outer corners; `icon_foreground.png` fits cleanly inside circular/squircle adaptive masks without edge clipping over the solid `#121212` `icon_background.png`; and `AudrainEntertainment.png` renders as a crisp circular monochrome studio badge.
+- **Step 2 (Global 1930s Theme & Web/HTML5 Symbol Coverage):** Launch the game on desktop and/or Web/HTML5 (and inspect themed UI screens as they are added).
+- **Expected:** Background renders in `#121212`, panels/cards render in `#0e0e10` with `3px` white borders and `12px` corners, buttons use `#1c1c1e` / `#2c2c30` / `#141416` states with `2px` white borders and `8px` corners (`#b3b3b3` disabled text), and symbols (`<`, `|`, `☰`, `✕`, `▸`, `▾`, `★`, `↺`, `↻`, `⌫`, `▶`, `→`, `•`) render crisply with zero missing-glyph tofu boxes.
+- **Step 3 (Safe-Area Insets & Rules Auto-Scaling):** Run on a notched/gesture-bar mobile portrait device (or simulate insets via `SafeAreaLayout.apply_insets()`) and verify `RulesTextScaler` with long BBCode rules copy.
+- **Expected:** `SafeAreaLayout` offsets content cleanly clear of top display cutouts and bottom navigation gesture bars while returning zero extra offset in headless mode; `RulesTextScaler` disables scrollbars (`scroll_active == false`) and scales text smoothly between `30px` and `14px` to fit without clipping.
+
 ## Test 2.1: Classic Sub-Board Routing & Illegal Move Rejection (Domain / Headless)
 - **Automated Verification:** Covered by `test_opening_state` and `test_forced_sub_board_routing_and_illegal_move_rejection` in `game/tests/test_ultimate_board.gd`.
 - **Step 1:** Start a fresh `UltimateBoard` (and once `BoardUI` / `GameplayScreen` are available, start a Pass & Play match) and play `(4, 2)` as `X`.
