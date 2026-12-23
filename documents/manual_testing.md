@@ -32,3 +32,28 @@ This document outlines the strict manual testing procedures required before any 
 ## Test 1.0: Launch & Boot
 - **Step 1:** Open the app.
 - **Expected:** The app boots to the main menu without crashing.
+
+## Test 2.1: Classic Sub-Board Routing & Illegal Move Rejection (Domain / Headless)
+- **Automated Verification:** Covered by `test_opening_state` and `test_forced_sub_board_routing_and_illegal_move_rejection` in `game/tests/test_ultimate_board.gd`.
+- **Step 1:** Start a fresh `UltimateBoard` (and once `BoardUI` / `GameplayScreen` are available, start a Pass & Play match) and play `(4, 2)` as `X`.
+- **Expected:** Opening turn allows any of the 81 cells (`active_target_board == -1`, `PLAYER_X`). After `(4, 2)`, turn advances to `PLAYER_O` and the next move is forced into sub-board `2` (`9` legal moves). Attempts to play outside sub-board `2`, out-of-bounds indices, or on an already occupied cell return `false` / are rejected without mutating `move_count` or `current_player`.
+
+## Test 2.2: Micro Sub-Board Capture, Draw Closure & Free Move Fallback (Domain / Headless)
+- **Automated Verification:** Covered by `test_micro_sub_board_capture_horizontal_vertical_diagonal_and_closed_rejection`, `test_micro_sub_board_draw_closure_and_free_move`, and `test_free_move_fallback_closed_targets_and_self_routing` in `game/tests/test_ultimate_board.gd`.
+- **Step 1:** Complete any of the 8 standard 3x3 lines in an `OPEN` sub-board, then fill another `OPEN` sub-board without a 3-in-a-row. Route a subsequent move into each closed sub-board (`WON_X`, `WON_O`, `DRAW`), and also play a move whose `local_cell_index` self-routes to the very sub-board captured or drawn by that move.
+- **Expected:** Captured sub-boards transition to `WON_X` or `WON_O`, filled non-winning sub-boards transition to `DRAW`, all closed sub-boards reject future moves, and routing to any closed sub-board (including self-routing on the capturing/drawing move) grants a Free Move (`active_target_board == -1`) across all remaining `OPEN` sub-boards.
+
+## Test 2.3: Strict Macro Win & Macro Draw Without Tie-Breaking (Domain / Headless)
+- **Automated Verification:** Covered by `test_strict_macro_win_x_and_o_halt_play` and `test_strict_macro_draw_five_to_four_no_tie_breaker` in `game/tests/test_ultimate_board.gd`.
+- **Step 1:** Complete a macro 3-in-a-row line (e.g., `[0, 4, 8]` for `X` or `[1, 4, 7]` for `O`).
+- **Step 2:** On a separate board, close all 9 sub-boards with a `5` (`WON_X`) to `4` (`WON_O`) split and zero macro 3-in-a-row lines.
+- **Expected:** Step 1 transitions immediately to `MATCH_WON_X` / `MATCH_WON_O`, records the 3 winning indices in `winning_macro_line`, and rejects further moves. Step 2 resolves strictly to `MATCH_DRAW` with `get_winner() == EMPTY` and an empty `winning_macro_line` (no sub-board count tie-breaker).
+
+## Test 2.4: Mode-Specific Undo Policy (Domain / Headless)
+- **Automated Verification:** Covered by `game/tests/test_undo_manager.gd`.
+- **Step 1 (Pass & Play):** Record moves via `record_snapshot(board)` before `make_move()`, including a sub-board capture and macro win, then call `undo(board)`.
+- **Expected:** `can_undo()` is `false` at `move_count == 0`, `true` after 1+ moves, and each `undo()` reverts strictly 1 half-move while restoring `sub_board_states`, `active_target_board`, `match_status`, `winning_macro_line`, `move_count`, and `last_move`.
+- **Step 2 (vs. AI Easy / Medium / Hard):** Test with `human_mark == PLAYER_X` (undo before AI reply and undo after AI reply) and with `human_mark == PLAYER_O` (after AI's opening `X` move and after subsequent human/AI turns).
+- **Expected:** Undo reverts 1 half-move if invoked before the AI replies and 2 half-moves if invoked after the AI replies. When `human_mark == PLAYER_O` and only the AI's opening `X` move is on the board, `can_undo()` strictly returns `false` and `undo()` refuses to mutate state.
+- **Step 3 (vs. AI Expert):** Record multiple moves in `vs_ai` (`"expert"`) and inspect `can_undo()` / `undo(board)`.
+- **Expected:** `can_undo()` always returns `false` and `undo()` returns `false` without mutating board state or history.
