@@ -85,6 +85,17 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 3 (Mobile Wake Lock):** On a physical Android device during active focused unpaused gameplay, wait past the OS idle screen-dim timeout; then pause or background the app.
 - **Expected:** `DisplayServer.screen_set_keep_on(true)` keeps the screen awake only during active focused unpaused gameplay and releases immediately (`false`) on manual pause, focus loss, `stop()`, `reset()`, or exit.
 
+## Test 3.2: GameManager Match Lifecycle, Side Selection, AI Turn Pacing & Undo Policy
+- **Automated Verification:** Covered by `game/tests/test_game_manager.gd`.
+- **Step 1 (Side Selection & Restart Semantics):** Start Single Player matches with `"x"`, `"o"`, and `"random"` side choices. Trigger `Reset Match` (`restart_current_match(true)`) and `Play Again` / `New Match` (`restart_current_match(false)`).
+- **Expected:** `"x"` assigns `PLAYER_X` to human and opens on human's turn; `"o"` assigns `PLAYER_O` to human and lets AI open as `X`; `"random"` resolves deterministically with a seeded RNG and persists `human_side_choice = "random"` alongside resolved `human_mark`. `Reset Match` preserves the active `human_mark`, while `Play Again` / `New Match` re-rolls `"random"`.
+- **Step 2 (0.40s AI Turn Pacing, Input Lock & Timer Cancellation):** With default `ai_turn_delay_seconds = 0.40`, trigger an AI turn (opening as `X` or replying to human), attempt `submit_human_move()` while `is_ai_thinking()` is `true`, manually pause `TimeManager` mid-delay, resume, and in a separate turn invoke `undo_move()` or `clear_active_match()` while AI delay is pending.
+- **Expected:** `ai_thinking_changed(true)` fires immediately and human moves are rejected without mutating board state until the delay completes. Manual pause halts the AI countdown until resumed. Calling `undo_move()` or `clear_active_match()` cancels the pending AI timer immediately, emits `ai_thinking_changed(false)`, and prevents any delayed AI move from firing afterward.
+- **Step 3 (Mode-Specific Undo Policy):** Verify `can_undo()` and `undo_move()` across `"expert"`, `"easy"`/`"medium"`/`"hard"` (both when human opens as `X` and when AI opens as `X`), and `"pass_and_play"`.
+- **Expected:** `"expert"` keeps `can_undo() == false` and `undo_move() == false` at all times. `"easy"`, `"medium"`, and `"hard"` disable undo before the human's first move when AI opens as `X`, and otherwise revert cleanly to the human's prior decision point. `"pass_and_play"` is enabled whenever `move_count >= 1` and reverts strictly 1 half-move per press.
+- **Step 4 (Completion Summary, Stats Recording & Duplicate Guard):** Complete matches for AI win, AI loss, AI draw, Pass & Play X win, Pass & Play O win, and Pass & Play draw.
+- **Expected:** `TimeManager` pauses immediately, `StatsManager` records the outcome and `elapsed_seconds`, `SaveManager` clears the slot, `match_completed(summary)` emits once with all 9 summary fields (`mode`, `slot_key`, `ai_difficulty`, `human_mark`, `match_status`, `winner_mark`, `outcome`, `elapsed_seconds`, `winning_macro_line`), and duplicate completion handling is ignored.
+
 ## Test 4.3: Responsive 9x9 BoardUI, Active Highlights, Last-Move Indicator & Sub-Board Stamps
 - **Automated Verification:** Covered by `game/tests/test_board_ui.gd`.
 - **Step 1 (Portrait `9x9` Proportions & Divider Hierarchy):** Open `game/scenes/board.tscn` (or `GameplayScreen` once integrated) at `720x1280` logical resolution and inside a `672px` safe-area container.
@@ -118,6 +129,15 @@ This document outlines the strict manual testing procedures required before any 
 - **Expected:** Modal renders the matching 1930s monochrome card framing with `"CREDITS"` header and three horizontal rows showing `144x144` aspect-preserved badges (`OpenGameStackMonoChrome.png`, `AudrainEntertainment.png`, `github_icon.png`), `24px` wrapped copy (`"Developed by Open Game Stack"`, `"Published by Audrain Entertainment"`, `"Ultimate Tic-Tac-Toe is an open-source game hosted on GitHub"`), and `48x48` high-contrast `#ffffff` `web_icon.png` link buttons. Zero raw `http://` or `https://` URLs appear in visible labels or tooltips.
 - **Step 2 (External Link Launch & Dismissal):** Click each of the three `web_icon.png` link buttons, then dismiss the modal via `"Got It!"`, `Escape`, and Android Back.
 - **Expected:** Clicking the buttons opens `https://opengamestack.org/`, `https://audrain.games/`, and `https://github.com/OpenGameStack-Games/UltimateTicTacToe` respectively in the system/browser handler; `"Got It!"`, `Escape`, and Android Back each close the modal cleanly.
+
+## Test 5.1: Atomic 5-Slot Mid-Match Auto-Save, Focus-Loss Flush & Recovery
+- **Automated Verification:** Covered by `game/tests/test_save_manager.gd`.
+- **Step 1 (5-Slot Independence):** Start and make moves in `"easy"`, `"medium"`, `"hard"`, `"expert"`, and `"pass_and_play"`, then clear `"hard"` via `clear_save("hard")` or match completion.
+- **Expected:** Five separate files (`save_easy.json`, `save_medium.json`, `save_hard.json`, `save_expert.json`, `save_pass_and_play.json`) persist independently without `.tmp` leftovers, and clearing `"hard"` leaves the other four slots intact.
+- **Step 2 (Auto-Flush & Completion Non-Resurrection):** Make moves, undo moves, trigger focus-loss/pause/close notifications (`NOTIFICATION_APPLICATION_FOCUS_OUT`, `NOTIFICATION_APPLICATION_PAUSED`, `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, `NOTIFICATION_WM_CLOSE_REQUEST`), and resume from a slot; then complete the match and trigger focus-out again.
+- **Expected:** Active `"IN_PROGRESS"` matches auto-flush cleanly with `elapsed_seconds` and full board/undo state (and resume AI turns when paused on AI's turn). After completion clears the slot, `flush_save()` and focus-out notifications never resurrect the deleted save file.
+- **Step 3 (Corrupt & Invalid Save Recovery):** Replace a slot file with empty text, truncated JSON, a non-Dictionary JSON root (`[1, 2, 3]`), mismatched `slot_key`, or `"status": "COMPLETED"` while leaving another slot valid.
+- **Expected:** Invalid files log `push_warning(...)` (or `print_debug()` for missing / `"COMPLETED"` saves), `has_save()` returns `false` and `load_match()` returns `{}`, and unrelated valid slots remain untouched.
 
 ## Test 5.2: Segregated Lifetime Statistics Persistence & Recovery
 - **Automated Verification:** Covered by `game/tests/test_stats_manager.gd`.
