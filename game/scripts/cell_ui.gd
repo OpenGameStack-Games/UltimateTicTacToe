@@ -1,0 +1,228 @@
+class_name CellUI
+extends Button
+
+## Individual micro cell button (1 of 81) inside a SubBoardUI 3x3 grid.
+## Renders UltimateBoard X/O marks with ThemeConstants faux-bold bundled
+## fallback fonts, last-move golden highlighting, and strict visual suppression
+## of hover/press feedback when unplayable.
+
+signal cell_clicked(sub_board_index: int, cell_index: int)
+
+const COLOR_LAST_MOVE_BG: Color = Color("#2e2305")
+const COLOR_DIMMED_MARK: Color = Color("#8e8e94")
+const COLOR_CLOSED_MARK: Color = Color("#c8c8cc")
+const COLOR_HOVER_BORDER: Color = Color("#ffffff")
+const LAST_MOVE_BORDER_WIDTH: int = 4
+const HOVER_BORDER_WIDTH: int = 2
+const MIN_MARK_FONT_SIZE: int = 14
+const MAX_MARK_FONT_SIZE: int = 56
+const MARK_FONT_SCALE: float = 0.62
+
+@export var sub_board_index: int = 0
+@export var local_cell_index: int = 0
+
+var _mark: int = UltimateBoard.EMPTY
+var _is_last_move: bool = false
+var _is_playable: bool = false
+var _is_in_active_sub_board: bool = false
+var _is_winning_sub_board: bool = false
+var _is_sub_board_closed: bool = false
+var _is_initialized: bool = false
+
+var _mark_font: FontVariation = null
+var _style_normal: StyleBoxFlat = null
+var _style_hover: StyleBoxFlat = null
+var _style_pressed: StyleBoxFlat = null
+var _style_disabled: StyleBoxFlat = null
+
+
+func _ready() -> void:
+	_ensure_initialized()
+	_update_mark_font_size()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and _is_initialized:
+		_update_mark_font_size()
+
+
+func _ensure_initialized() -> void:
+	if _is_initialized:
+		return
+	_is_initialized = true
+
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	custom_minimum_size = Vector2(24.0, 24.0)
+	clip_text = false
+	text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	alignment = HORIZONTAL_ALIGNMENT_CENTER
+	flat = false
+
+	_mark_font = ThemeConstants.create_bold_font()
+	add_theme_font_override("font", _mark_font)
+
+	_style_normal = _create_base_stylebox()
+	_style_hover = _create_base_stylebox()
+	_style_pressed = _create_base_stylebox()
+	_style_disabled = _create_base_stylebox()
+
+	add_theme_stylebox_override("normal", _style_normal)
+	add_theme_stylebox_override("hover", _style_hover)
+	add_theme_stylebox_override("focus", _style_hover)
+	add_theme_stylebox_override("pressed", _style_pressed)
+	add_theme_stylebox_override("disabled", _style_disabled)
+
+	if not pressed.is_connected(_on_pressed):
+		pressed.connect(_on_pressed)
+
+	_apply_visuals()
+
+
+func _create_base_stylebox() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.draw_center = true
+	sb.bg_color = ThemeConstants.COLOR_BUTTON_NORMAL
+	sb.border_color = ThemeConstants.COLOR_FOREGROUND
+	sb.border_width_left = 0
+	sb.border_width_top = 0
+	sb.border_width_right = 0
+	sb.border_width_bottom = 0
+	sb.corner_radius_top_left = 0
+	sb.corner_radius_top_right = 0
+	sb.corner_radius_bottom_right = 0
+	sb.corner_radius_bottom_left = 0
+	sb.content_margin_left = 0.0
+	sb.content_margin_top = 0.0
+	sb.content_margin_right = 0.0
+	sb.content_margin_bottom = 0.0
+	return sb
+
+
+## Assigns this cell's row-major macro sub-board and micro cell coordinates.
+func configure(sub_idx: int, cell_idx: int) -> void:
+	sub_board_index = sub_idx
+	local_cell_index = cell_idx
+
+
+## Synchronizes mark display, playability lock, active/dimmed tone, and
+## last-move golden highlighting from BoardUI state.
+func apply_state(
+	mark: int,
+	is_last_move: bool,
+	is_playable: bool,
+	is_in_active_sub_board: bool,
+	is_winning_sub_board: bool,
+	is_sub_board_closed: bool
+) -> void:
+	_ensure_initialized()
+	_mark = mark
+	_is_last_move = is_last_move
+	_is_playable = is_playable
+	_is_in_active_sub_board = is_in_active_sub_board
+	_is_winning_sub_board = is_winning_sub_board
+	_is_sub_board_closed = is_sub_board_closed
+	_apply_visuals()
+
+
+func _apply_visuals() -> void:
+	# GridContainer children must stay visible to keep fixed 3x3 slot positions.
+	visible = true
+
+	if _mark == UltimateBoard.PLAYER_X:
+		text = "X"
+	elif _mark == UltimateBoard.PLAYER_O:
+		text = "O"
+	else:
+		text = ""
+
+	disabled = not _is_playable
+	focus_mode = Control.FOCUS_ALL if _is_playable else Control.FOCUS_NONE
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _is_playable else Control.CURSOR_ARROW
+
+	var base_bg: Color = ThemeConstants.COLOR_INACTIVE_SUBBOARD
+	if _is_last_move:
+		base_bg = COLOR_LAST_MOVE_BG
+	elif _is_in_active_sub_board or _is_winning_sub_board:
+		base_bg = ThemeConstants.COLOR_BUTTON_NORMAL
+
+	var border_w: int = LAST_MOVE_BORDER_WIDTH if _is_last_move else 0
+	var border_col: Color = ThemeConstants.COLOR_LAST_MOVE_HIGHLIGHT if _is_last_move else base_bg
+
+	_set_stylebox(_style_normal, base_bg, border_w, border_col)
+	_set_stylebox(_style_disabled, base_bg, border_w, border_col)
+
+	if _is_playable:
+		_set_stylebox(_style_hover, ThemeConstants.COLOR_BUTTON_HOVER, HOVER_BORDER_WIDTH, COLOR_HOVER_BORDER)
+		_set_stylebox(_style_pressed, ThemeConstants.COLOR_BUTTON_PRESSED, HOVER_BORDER_WIDTH, ThemeConstants.COLOR_ACTIVE_BOARD_HIGHLIGHT)
+	else:
+		_set_stylebox(_style_hover, base_bg, border_w, border_col)
+		_set_stylebox(_style_pressed, base_bg, border_w, border_col)
+
+	var mark_color: Color = COLOR_DIMMED_MARK
+	if _is_last_move or _is_in_active_sub_board or _is_winning_sub_board:
+		mark_color = ThemeConstants.COLOR_FOREGROUND
+	elif _is_sub_board_closed:
+		mark_color = COLOR_CLOSED_MARK
+
+	add_theme_color_override("font_color", mark_color)
+	add_theme_color_override("font_hover_color", mark_color)
+	add_theme_color_override("font_pressed_color", mark_color)
+	add_theme_color_override("font_focus_color", mark_color)
+	add_theme_color_override("font_disabled_color", mark_color)
+
+	_update_mark_font_size()
+
+
+func _set_stylebox(sb: StyleBoxFlat, bg: Color, border_width: int, border_color: Color) -> void:
+	sb.bg_color = bg
+	sb.border_width_left = border_width
+	sb.border_width_top = border_width
+	sb.border_width_right = border_width
+	sb.border_width_bottom = border_width
+	sb.border_color = border_color
+
+
+func _update_mark_font_size() -> void:
+	var min_dim: float = minf(size.x, size.y)
+	var target_size: int = 44
+	if min_dim > 0.0:
+		target_size = clampi(int(round(min_dim * MARK_FONT_SCALE)), MIN_MARK_FONT_SIZE, MAX_MARK_FONT_SIZE)
+	add_theme_font_size_override("font_size", target_size)
+
+
+func _on_pressed() -> void:
+	cell_clicked.emit(sub_board_index, local_cell_index)
+
+
+## Returns the currently rendered UltimateBoard cell mark.
+func get_mark() -> int:
+	return _mark
+
+
+## Returns true if this cell displays the last-move golden highlight.
+func is_last_move_highlighted() -> bool:
+	return _is_last_move
+
+
+## Returns true if this cell is currently enabled for user input.
+func is_playable_cell() -> bool:
+	return _is_playable
+
+
+## Returns the current normal/disabled border color for visual assertions.
+func get_cell_border_color() -> Color:
+	_ensure_initialized()
+	return _style_normal.border_color
+
+
+## Returns the current normal/disabled background fill color for visual assertions.
+func get_cell_bg_color() -> Color:
+	_ensure_initialized()
+	return _style_normal.bg_color
+
+
+## Returns the cell's active FontVariation instance.
+func get_mark_font() -> FontVariation:
+	_ensure_initialized()
+	return _mark_font
