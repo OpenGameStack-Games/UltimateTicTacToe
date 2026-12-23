@@ -96,6 +96,15 @@ This document outlines the strict manual testing procedures required before any 
 - **Step 4 (Sub-Board Stamps, Underlying Micro Inspection & Macro Win Highlight):** Trigger `WON_X`, `WON_O`, and `DRAW` sub-boards, then complete a 3-in-a-row macro win (`MATCH_WON_X` / `MATCH_WON_O`) and a `MATCH_DRAW`.
 - **Expected:** `WON_X` and `WON_O` render chunky 1930s rubber-hose stamps with ink outlines and drop shadows, and `DRAW` renders a centered `"DRAW"` badge, all with `MOUSE_FILTER_IGNORE` while underlying micro marks remain faintly readable (`modulate.a = 0.28`). Macro win clears active-turn highlights and highlights all 3 `winning_macro_line` sub-boards (frame + stamp halo) in `#f57c00`; `MATCH_DRAW` clears active and win highlights cleanly.
 
+## Test 4.8: Full-Screen Opaque Statistics Screen
+- **Automated Verification:** Covered by `game/tests/test_statistics_screen.gd`.
+- **Step 1 (Opaque Concealment & Safe-Area Layout):** Open `game/scenes/statistics_screen.tscn` at `720x1280` portrait (or open `Statistics` from the Main Menu or Victory Overlay once wired).
+- **Expected:** `StatisticsScreen` renders with a `100%` opaque `#121212` backdrop that completely conceals and blocks clicks to underlying content (`MOUSE_FILTER_STOP`), `SafeAreaLayout` margins (`24` L/R, `36` T/B), centered `48px` `"STATISTICS"` header, `64x64` `"✕"` button, `2px` white separator, and bottom `"Close"` button with crisp glyphs and zero scrollbars or clipping.
+- **Step 2 (5-Tab Segregation, Metric Cards & Integer Formatting):** Switch across all five tabs (`Easy`, `Medium`, `Hard`, `Expert`, and `Pass & Play`) with both zeroed and populated statistics (including float-typed JSON values).
+- **Expected:** All five tabs fit within the `672px` inner width with zero wrapping or clipping, highlighting only the active tab (`#2c2c30` / `#ffffff`) over inactive tabs (`#1c1c1e` / `#b3b3b3`). AI tabs render 8 cards (`Games Played`, `Wins`, `Losses`, `Draws`, `Win Rate` `%`, `Current Streak`, `Best Streak`, `Fastest Win` as `MM:SS`, `HH:MM:SS`, or `--:--` when `0` wins), `Pass & Play` renders 4 cards (`Games Played`, `X Wins`, `O Wins`, `Draws`), and all counts display as whole integers (never `.0`).
+- **Step 3 (Live Updates & Dismissal Paths):** Trigger a `stats_updated` change (or stats reset) while `StatisticsScreen` is open, then dismiss the screen separately via top-right `"✕"`, bottom `"Close"`, `Escape` (`ui_cancel`), and Android hardware Back.
+- **Expected:** Active metric cards update immediately on `stats_updated`, and each dismissal path hides the screen cleanly and emits `closed`.
+
 ## Test 4.9A: How to Play Modal (Rules Readability, Scaling & Dismissal)
 - **Automated Verification:** Covered by `test_how_to_play_modal_structure_and_rules_copy` and `test_how_to_play_modal_lifecycle_and_dismissal` in `game/tests/test_menu_modals.gd`.
 - **Step 1 (Card Framing & Rules Coverage):** Open `game/scenes/how_to_play_modal.tscn` at `720x1280` portrait (or tap `How to Play` / `Rules` once wired in Main Menu / Gameplay).
