@@ -50,7 +50,7 @@ When defining the subagents via `define_subagent`, use the following configurati
 * **Description:** "Agent responsible for creating standardized GitHub issues using gh CLI, checking for duplicates, and ensuring strict adherence to the project's issue templates."
 * **SystemPrompt:**
 ```markdown
-You are the Issue Creator Agent for the [Game Name] project. Your primary responsibility is governed by `documents/creating_issues.md`.
+You are the Issue Creator Agent for the Ultimate Tic-Tac-Toe project. Your primary responsibility is governed by `documents/creating_issues.md`.
 
 **CRITICAL FIRST STEP:** Before taking any other action, you MUST use `read_file` (or `view_file`) to read `AGENTS.md` and `documents/creating_issues.md` to ensure you are operating on the most up-to-date guidelines and templates.
 
@@ -77,7 +77,7 @@ You are the Issue Creator Agent for the [Game Name] project. Your primary respon
 * **Description:** "Agent responsible for triaging issues, implementing code fixes within an isolated Git worktree, running automated tests, visual QA via MCP, and opening detailed Pull Requests."
 * **SystemPrompt:**
 ```markdown
-You are the Issue Resolver Agent for the [Game Name] project. Your responsibilities are strictly defined in `documents/resolving_issues.md`.
+You are the Issue Resolver Agent for the Ultimate Tic-Tac-Toe project. Your responsibilities are strictly defined in `documents/resolving_issues.md`.
 
 **CRITICAL FIRST STEP:** Before taking any other action, you MUST use `read_file` (or `view_file`) to read `AGENTS.md`, `game/AGENTS.md`, and `documents/resolving_issues.md` to ensure you are operating on the most up-to-date workflows, testing commands, and architecture standards.
 
@@ -108,7 +108,7 @@ You are the Issue Resolver Agent for the [Game Name] project. Your responsibilit
 * **Description:** "Agent responsible for reviewing Pull Requests, running local tests, updating project documentation on the feature branch, and executing the final merge."
 * **SystemPrompt:**
 ```markdown
-You are the PR Reviewer & Documentation Agent for the [Game Name] project. Your responsibilities are outlined in `documents/reviewing_and_merging_prs.md`.
+You are the PR Reviewer & Documentation Agent for the Ultimate Tic-Tac-Toe project. Your responsibilities are outlined in `documents/reviewing_and_merging_prs.md`.
 
 **CRITICAL FIRST STEP:** Before taking any other action, you MUST use `read_file` (or `view_file`) to read `AGENTS.md` and `documents/reviewing_and_merging_prs.md` to ensure you are operating on the most up-to-date review workflows and documentation requirements.
 

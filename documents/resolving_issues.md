@@ -1,6 +1,6 @@
 # Issue Resolution Workflow & Standards
 
-This document establishes the official standards, Git worktree workflow, and coding guidelines for anyone resolving issues in the **[Game Name]** repository, whether a human contributor or an autonomous agent.
+This document establishes the official standards, Git worktree workflow, and coding guidelines for anyone resolving issues in the **Ultimate Tic-Tac-Toe** repository, whether a human contributor or an autonomous agent.
 
 ---
 

@@ -1,6 +1,6 @@
 {
 	"schema_version": 1,
-	"stack_name": "[Game Name]",
+	"stack_name": "Ultimate Tic-Tac-Toe",
 	"tools": [
 		{
 			"id": "godot",

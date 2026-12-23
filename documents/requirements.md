@@ -1,20 +1,168 @@
-# Project Requirements
+# Ultimate Tic-Tac-Toe - Project Requirements
 
-This document acts as the definitive source of truth for the game's features, logic, UI dimensions, and constraints. When a subagent creates a feature or refactors code, it MUST consult this document to ensure strict adherence to the project's vision.
+This document acts as the definitive source of truth for **Ultimate Tic-Tac-Toe**'s gameplay rules, AI opponent tiers, UI dimensions, persistence schemas, 1930s visual theme, and platform constraints. Every contributor and autonomous agent MUST consult this specification when implementing features, refactoring code, or reviewing Pull Requests.
 
-## 1. Core Mechanics
-- Describe the core gameplay loop here.
+---
 
-## 2. Visuals and Layout
-- Describe the UI layout, scaling, and dimensions here.
+## 1. Project Identity & Heritage
 
-## 3. Data and Persistence
-- Describe save data structure, player prefs, etc.
+- **REQ-1.1 - Title & Summary:** **Ultimate Tic-Tac-Toe** is an open-source 1930s-styled Godot `4.7.2-stable` mobile and web abstract strategy game played across nine interconnected Tic-Tac-Toe boards.
+- **REQ-1.2 - Repository & OGS Alignment:** Hosted at `https://github.com/OpenGameStack-Games/UltimateTicTacToe` and aligned with sibling OpenGameStack (OGS) titles (`OpenGameStack-Games/Sudoku`, `OpenGameStack-Games/LetterLogic`, and `OpenGameStack-Games/FiveLetterDraw`) in 1930s rubber-hose visual aesthetic, 9x9 portrait grid architecture, modal overlays, persistence patterns, and CI/CD automation.
+- **REQ-1.3 - Legacy Google Play Package ID Invariant:** Ultimate Tic-Tac-Toe ships as an in-place **v2.0** Godot remake and upgrade to the legacy Unity Android release *Ultimate Tic-Tac-Toe* (`com.AudrainEntertainment.UltimateTicTacToe`, which has 1K+ downloads on Google Play).
+  - The Android `package/unique_name` in `game/export_presets.cfg` (and all Google Play deployment workflows) **MUST preserve the exact mixed-case string `com.AudrainEntertainment.UltimateTicTacToe`**.
+  - Semantic versioning begins at `2.0.0` (`config/version="2.0.0"` in `game/project.godot` and `version/name="2.0.0"` in `game/export_presets.cfg`), with `version/code=200` configured as an initial placeholder to be verified against the highest published legacy Unity `versionCode` in Google Play Console before cutting the first production release.
+  - Signing keys and Google Play service account credentials are never committed to Git and are injected exclusively via GitHub Actions Secrets.
 
-## 4. Platform Specifics
-- Describe Android/iOS/Web specifics here.
+---
 
-## 5. Asset Management and Git Storage
-- **Template Starter Assets:** Core template starter assets located in `game/assets/fonts/` (such as `DejaVuSans.ttf`, `NotoSansSymbols-Regular.ttf`) and `game/assets/icons/` (such as `icon.png`, `OpenGameStack.png`) are stored directly in Git as standard binary blobs. This prevents HTTP 404 pointer retrieval failures when new repositories are instantiated using GitHub's "Use this template" feature.
-- **User-Added Binary Assets:** User-added binary media (such as large audio files, 3D models, textures outside the starter directories, and binary archives) continue to use Git LFS tracking per `.gitattributes`. Developers and agents adding large binary assets must have Git LFS configured (`git lfs install`).
+## 2. Core Gameplay Mechanics (Classic Ultimate Tic-Tac-Toe)
 
+### 2.1 Macro & Micro Grid Topology
+- **REQ-2.1 - Nested `3x3` Board Hierarchy (`81` Cells):**
+  - The board consists of one macro `3x3` Tic-Tac-Toe grid (`sub_board_index` `0..8`, mapped row-major as `(macro_row, macro_col)` for `0..2`) containing nine smaller micro `3x3` Tic-Tac-Toe sub-boards (`local_cell_index` `0..8`, mapped row-major as `(local_row, local_col)` for `0..2`), totaling `81` playable cells.
+  - Cell occupancy states: `EMPTY` (`0`), `PLAYER_X` (`1`), and `PLAYER_O` (`2`).
+  - Sub-board ownership states: `OPEN` (`0`), `WON_X` (`1`), `WON_O` (`2`), and `DRAW` (`3`).
+
+### 2.2 Turn Order, Sub-Board Routing & Match Resolution
+- **REQ-2.2 - Opening Turn:**
+  - `X` always takes the first turn of every match and starts with a **Free Move**, allowing `X` to play in any cell of any of the nine sub-boards (`active_target_board = -1`).
+- **REQ-2.3 - Sub-Board Routing Rule:**
+  - Placing a mark in local cell `(local_row, local_col)` (index `0..8`) inside any sub-board routes the next player's turn to macro sub-board `(local_row, local_col)` (index `0..8`) on the big board.
+  - When the routed macro sub-board is still `OPEN`, the next player is **forced** to play inside an empty cell of that specific sub-board (`active_target_board = local_cell_index`).
+- **REQ-2.4 - Capturing & Closing Sub-Boards:**
+  - Forming 3-in-a-row (horizontal, vertical, or diagonal across any of the 8 standard Tic-Tac-Toe winning lines) inside an `OPEN` micro sub-board immediately captures that macro square for that player (`WON_X` or `WON_O`) and permanently **closes** that sub-board to further moves.
+  - If all 9 cells of an `OPEN` micro sub-board become occupied without either player forming 3-in-a-row, that sub-board transitions to `DRAW` and is permanently **closed** to further moves (counting for neither `X` nor `O` on the macro board).
+- **REQ-2.5 - Free Move Rule:**
+  - If a player's move routes the opponent to a macro sub-board that is already closed (`WON_X`, `WON_O`, or `DRAW`) - including when the move itself captures or draws the sub-board at its own target index - the next player receives a **Free Move** (`active_target_board = -1`) and may play in any `EMPTY` cell of any still-`OPEN` sub-board.
+- **REQ-2.6 - Match Win & Match Draw Conditions:**
+  - **Match Win (Strict Macro 3-in-a-Row Required):** Winning a match strictly requires capturing 3 macro sub-boards in a row (horizontal, vertical, or diagonal on the macro `3x3` grid). The first player to achieve a macro 3-in-a-row immediately wins the match (`MATCH_WON_X` or `MATCH_WON_O`), halting further play and recording the winning macro line (`Array[int]` of 3 sub-board indices) for visual highlighting.
+  - **Match Draw (No Sub-Board Count Tie-Breaker):** Drawn sub-boards count for neither `X` nor `O`. If all 9 macro sub-boards become closed (`WON_X`, `WON_O`, or `DRAW`) without either player forming 3-in-a-row on the macro `3x3` grid, the match ends strictly in a **Draw** (`MATCH_DRAW`) regardless of individual sub-board counts (for example, `5` captured sub-boards to `4` with no macro 3-in-a-row is a Draw).
+- **REQ-2.7 - Pure-Domain Board Model & Mode-Specific Undo Policy:**
+  - Core rules, legal move generation, state cloning, and serialization reside in a pure-GDScript `RefCounted` domain model (`UltimateBoard` in `game/scripts/ultimate_board.gd`) decoupled from UI nodes and autoload globals so headless tests and AI search operate cleanly without SceneTree dependencies.
+  - `UndoManager` (`game/scripts/undo_manager.gd`, `extends RefCounted`) records reversible move snapshots supporting clean step-back (`undo`) and serialization (`to_dict` / `from_dict`) governed by strict mode-specific rules:
+    1. **Single Player vs. AI (`Easy`, `Medium`, `Hard`):** Undo is enabled and steps back cleanly to the human player's previous decision point (reverting both the AI's reply and the human's prior move when awaiting human input, or cancelling an in-flight AI turn delay and reverting the human's just-played move). If the AI played first (`human_mark == PLAYER_O`) and only the AI's opening move is on the board, Undo is disabled so the human cannot undo before making a decision.
+    2. **Single Player vs. AI (`Expert`):** **No take-backs allowed.** Undo is strictly disabled throughout `Expert` matches (`can_undo` is always `false` and the gameplay `Undo` button remains disabled) so `Expert` wins, streaks, and fastest times reflect pure no-takeback play.
+    3. **Pass & Play (`2-Player Local`):** **Take-back always enabled.** Whenever at least 1 move has been played in an active Pass & Play match, Undo is enabled and reverts the single most recent half-move (`1` move per press), restoring the previous player's turn, sub-board ownership state, last-move indicator, and active target sub-board.
+
+---
+
+## 3. Game Modes, AI Engine & Time Tracking
+
+- **REQ-3.1 - Single Player vs. AI Mode:**
+  - Offers four distinct difficulty tiers:
+    1. **`Easy`:** Casual, beginner-friendly play mixing shallow tactical awareness (taking immediate wins/blocks part of the time) with forgiving suboptimal routing so newcomers can learn sub-board routing.
+    2. **`Medium`:** Balanced tactical heuristic play evaluating local sub-board threats, macro threats, and basic routing safety (avoiding gifting free moves or won boards unnecessarily).
+    3. **`Hard`:** Multi-ply minimax search with alpha-beta pruning and positional heuristics (weighing center/corner sub-boards, two-in-a-row threats, and routing control).
+    4. **`Expert`:** Deeper alpha-beta minimax search with move ordering and rich macro/micro evaluation (sub-board control weights, fork detection, free-move penalties, and closed-board routing traps) tuned within a strict frame/time budget.
+  - **Player Side Selection:** Before starting a Single Player match, the player can choose to play as **`X` (First)**, **`O` (Second)**, or **`Random`** (resolved deterministically to `X` or `O` at match start and persisted in the save state).
+  - **Off-Jank AI Turn Pace:** Built as a pure-GDScript `RefCounted` engine (`UltimateAI` in `game/scripts/ultimate_ai.gd`) executed without freezing UI responsiveness (bounded node/time budget or worker thread) and paired with a brief natural turn delay (`~0.35s` to `0.50s` minimum pace) so players can clearly track the AI's move and the resulting sub-board routing.
+- **REQ-3.2 - Pass & Play (2-Player Local Mode):**
+  - Supports two local human players sharing one device.
+  - Displays an unmistakable turn and routing status banner (`"X'S TURN"` / `"O'S TURN"` paired with `"FREE MOVE - PLAY ANY OPEN BOARD"` or `"PLAY IN [TARGET] BOARD"`).
+- **REQ-3.3 - Focus-Aware Match Timer & Screen Wake Lock (`TimeManagerAutoLoad` in `game/autoloads/time_manager.gd`):**
+  - Registered as `TimeManager` under `[autoload]` in `game/project.godot` (`process_mode = Node.PROCESS_MODE_ALWAYS`, `class_name TimeManagerAutoLoad` for collision-free headless testing).
+  - Tracks active elapsed match seconds (`MM:SS` below `3600s`, `HH:MM:SS` at `3600s+`) and emits `time_updated(seconds: int, formatted_str: String)`.
+  - Automatically pauses counting on application/window focus loss (`NOTIFICATION_APPLICATION_FOCUS_OUT`, `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, `NOTIFICATION_APPLICATION_PAUSED`) and resumes on focus return only when not manually paused by a modal (`PauseOverlay`, `StatisticsScreen`, or `VictoryOverlay`).
+  - Manages `DisplayServer.screen_set_keep_on(true/false)` dynamically so the mobile screen stays awake during active unpaused gameplay and releases wake lock when paused, unfocused, or on menus (guarded with `if DisplayServer.get_name() != "headless":`).
+
+---
+
+## 4. Visuals, 1930s Rubber-Hose Aesthetic & UI Layout
+
+### 4.1 Theme Palette & Typography
+- **REQ-4.1 - 1930s Monochrome Palette & Functional Gameplay Accents (`theme_1930s.tres` & `theme_constants.gd`):**
+  - Assigned via `gui/theme/custom="res://resources/theme_1930s.tres"` alongside `gui/theme/custom_font="res://resources/default_font.tres"`, backed by strictly typed constants in `ThemeConstants` (`game/scripts/theme_constants.gd`):
+    - **Primary Background (`COLOR_BG_DARK = Color("#121212")`):** OLED-friendly dark charcoal background matching boot splash and clear color.
+    - **Panel & Surface Fills:** Deep ink panel background (`#0e0e10`), interactive cell/button surface (`#1c1c1e` / `#222222`), hover surface (`#2c2c30`), and dimmed inactive sub-board surface (`#161618`).
+    - **Foreground & Borders (`COLOR_FOREGROUND = Color("#ffffff")`):** Crisp white borders (`2px` buttons with `8px` corners, `3px` modal panels with `12px` corners, `2px` `HSeparator` lines) and high-contrast white typography (`#b3b3b3` muted secondary ink).
+    - **Strictly Functional Gameplay Highlights:** Chromatic accent colors are prohibited in general menu chrome and reserved strictly for high-clarity board cues on mobile portrait screens:
+      - **Active Target Sub-Board Highlight:** Warm vintage gold/amber or flat orange frame illumination (`#f57c00` / `#d4a017`) around the forced target sub-board (or all still-open sub-boards during a Free Move), paired with subtle dimming on inactive/non-playable sub-boards so legal moves are obvious at a glance.
+      - **Last-Move Indicator:** Distinct highlight tint/ring on the most recently played micro cell so players immediately see where the opponent (especially AI) just played and why play routed to the active sub-board.
+      - **Macro Win Line / Victory Accent:** Crisp highlight across the winning 3 macro sub-boards on match completion.
+- **REQ-4.2 - Bundled Font Stack & Web/HTML5 Symbol Fallbacks:**
+  - Browser WASM exports cannot access host OS fonts. Both `res://resources/default_font.tres` and `res://resources/theme_1930s.tres` bind `base_font = res://assets/fonts/DejaVuSans.ttf` with `res://assets/fonts/NotoSansSymbols-Regular.ttf` and `res://assets/fonts/DejaVuSans.ttf` in their `FontVariation` `fallbacks` array (never `SystemFont`).
+  - Every Unicode symbol rendered in UI controls (`<`, `|`, `☰`, `✕`, `▸`, `▾`, `★`, `↺`, `↻`, `⌫`, `▶`, `→`, `•`) must be verified via `font.has_char(ord(ch))` in unit tests.
+
+### 4.2 9x9 Portrait Board UX & Sub-Board Stamps
+- **REQ-4.3 - Responsive Portrait `9x9` Grid Hierarchy (`BoardUI` & `SubBoardUI`):**
+  - Modeled on `OpenGameStack-Games/Sudoku`'s portrait `AspectRatioContainer` (`1:1` ratio) inside a `720x1280` logical viewport wrapped in `SafeAreaLayout`:
+    - **Outer Board Border:** `4px` crisp white outer frame enclosing the `3x3` macro grid.
+    - **Macro Sub-Board Dividers:** `6px` separation between the nine `3x3` sub-boards so macro boundaries stand out clearly from micro cells.
+    - **Micro Cell Dividers:** `2px` separation between the nine cells within each `3x3` sub-board, ensuring spacious, thumb-friendly tap targets (~`72x72` to `75x75` logical px per cell) across phones and tablets.
+- **REQ-4.4 - Captured & Drawn Sub-Board Stamp Overlays:**
+  - **Won Sub-Board Stamp (`WON_X` / `WON_O`):** Stamped with a bold, unmistakable 1930s rubber-hose macro `X` or `O` overlay centered across the sub-board while keeping faint, low-opacity underlying micro cells visible underneath so players can still inspect how the sub-board was won (especially in **Admire Board** mode).
+  - **Drawn Sub-Board State (`DRAW`):** Displays a clean, dimmed closed-board treatment (such as a subtle `"DRAW"` / neutral tied badge with faint underlying cells) clearly distinguishing drawn sub-boards from open or captured sub-boards.
+
+### 4.3 Mascot, Screens & Modal Overlays
+- **REQ-4.5 - 1930s Mascot & Adaptive Icons:**
+  - Custom 1930s rubber-hose monochrome branding across boot splash (`#121212` background + `res://assets/icons/icon.png`), `512x512` `icon.png`, `432x432` Android Adaptive Icon (`icon_foreground.png` centered inside the inner 66% safe zone + `#121212` `icon_background.png`), Main Menu centerpiece, Pause Overlay, and Victory/Draw Overlay.
+- **REQ-4.6 - Main Menu Screen & Play-As Popup (`res://scenes/main_menu.tscn`):**
+  - Root entry scene (`res://scenes/main.tscn` -> `res://scenes/main_menu.tscn`) featuring the 1930s mascot centerpiece, game title, five direct primary mode buttons matching `Sudoku`'s streamlined layout, an `HSeparator`, and three secondary utility buttons:
+    1. **Primary Mode Buttons:** **`Easy`**, **`Medium`**, **`Hard`**, **`Expert`**, and **`Pass & Play`**.
+    2. **Dynamic Per-Slot Resume Labels:** On `_ready()`, visibility changes, and `NOTIFICATION_APPLICATION_FOCUS_IN`, each primary button queries `SaveManager.has_save(slot_key)` (`"easy"`, `"medium"`, `"hard"`, `"expert"`, `"pass_and_play"`). When an active in-progress save exists for a slot, that button's label dynamically updates to **`"Resume Easy"`**, **`"Resume Medium"`**, **`"Resume Hard"`**, **`"Resume Expert"`**, or **`"Resume Pass & Play"`**, and tapping it immediately restores the saved match and transitions to `GameplayScreen`.
+    3. **Compact `"Play As"` Popup (`PlayAsModal`):** Tapping **`Easy`**, **`Medium`**, **`Hard`**, or **`Expert`** when no active save exists for that tier opens a compact 1930s **`"PLAY AS"`** popup card over the Main Menu offering **`X (First)`**, **`O (Second)`**, and **`Random`** (plus a **`Cancel`** / **`✕`** button and `Escape` / Android Back dismissal). Selecting a side starts the new AI match in `GameManager` and transitions to `GameplayScreen`.
+    4. **Direct Pass & Play Launch:** Tapping **`Pass & Play`** when no save exists starts a fresh 2-player local match (`X` moves first with a Free Move) and transitions directly to `GameplayScreen` without opening the `"Play As"` popup.
+    5. **Secondary Buttons (below `HSeparator`):** **`Statistics`**, **`How to Play`**, and **`Credits`**.
+- **REQ-4.7 - Gameplay Screen & Session Overlays (`res://scenes/gameplay_screen.tscn`):**
+  - **Header Row:** `<` Back button (flushes auto-save, pauses `TimeManager`, returns to Main Menu), mode/difficulty label, active match timer (`MM:SS`), Pause button (`||`), and session menu (`Reset Match` / `New Match`).
+  - **Turn & Routing Banner:** Displays active mark (`X` or `O`), player identity (`Your Turn`, `AI Thinking...`, or `Player X` / `Player O`), and target board status (`Free Move` vs. forced sub-board).
+  - **Action Controls:** `Undo` button dynamically synchronized with `GameManager.can_undo()`: enabled in `Easy`, `Medium`, and `Hard` vs. AI (stepping back to the human's prior decision) and always enabled in `Pass & Play` when at least 1 move is on the board (reverting the single most recent move), while strictly disabled on `Expert` vs. AI (no take-backs).
+  - **Pause Overlay (`res://scenes/pause_overlay.tscn`):** Opaque `#121212` overlay concealing the board while paused, halting `TimeManager` and releasing screen wake lock, with `▶ Resume` and `Main Menu` actions.
+  - **Victory / Draw Overlay (`res://scenes/victory_overlay.tscn`):** Responsive 1930s modal card displaying the match outcome (`VICTORY!`, `DEFEAT`, `PLAYER X WINS!`, `PLAYER O WINS!`, or `DRAW!`), mascot art, match duration (`MM:SS`), and four actions matching `Sudoku`:
+    1. **Play Again:** Starts a fresh match with the current mode, difficulty, and side settings.
+    2. **Admire Board:** Hides the modal card and reveals a bottom-centered restore button below the `9x9` grid so players can inspect all 81 cells, the winning macro line, and captured sub-board stamps without obstruction.
+    3. **Statistics:** Opens the full-screen opaque Statistics view.
+    4. **Main Menu:** Returns cleanly to the Main Menu.
+- **REQ-4.8 - Full-Screen Opaque Statistics Screen (`res://scenes/statistics_screen.tscn`):**
+  - Full-rect `100%` opaque `#121212` view tracking segregated metrics across each AI difficulty tier (`Easy`, `Medium`, `Hard`, `Expert`) plus **Pass & Play** local match counts (`Games Played`, `X Wins`, `O Wins`, `Draws`).
+  - AI tier metrics display: **Games Played**, **Wins**, **Losses**, **Draws**, **Win Rate `%`**, **Current Streak**, **Best Streak**, and **Fastest Win Time (`MM:SS` or `--:--`)**.
+- **REQ-4.9 - How to Play & Credits Modals (`res://scenes/how_to_play_modal.tscn` & `res://scenes/credits_modal.tscn`):**
+  - **How to Play Modal:** Full-viewport 1930s card using auto-scaling `RulesTextScaler` (`scroll_active = false`) concisely explaining macro/micro `3x3` grids, Sub-Board Routing, Capturing Sub-Boards, and the Free Move Rule, dismissed via `"Got It!"`, `Escape`, or Android Back.
+  - **Credits Modal:** Full-viewport 1930s card with monochrome studio badges and external links (`OS.shell_open()`, zero raw URL text in labels) for **Open Game Stack** (`https://opengamestack.org/`), **Audrain Entertainment** (`https://audrain.games/`), and the open-source **GitHub** repository (`https://github.com/OpenGameStack-Games/UltimateTicTacToe`).
+
+---
+
+## 5. Data & Persistence (`user://`)
+
+- **REQ-5.1 - Atomic Mid-Match Auto-Save (`SaveManagerAutoLoad` in `game/autoloads/save_manager.gd`):**
+  - Manages five independent save slots under `user://saves/` mapping 1-to-1 with the Main Menu buttons (`save_easy.json`, `save_medium.json`, `save_hard.json`, `save_expert.json`, and `save_pass_and_play.json`) using Windows-safe atomic `<target>.tmp` write-flush-close-verify-rename persistence.
+  - Serializes complete match state:
+    - `schema_version` (`int`)
+    - `slot_key` (`"easy"`, `"medium"`, `"hard"`, `"expert"`, or `"pass_and_play"`)
+    - `mode` (`"vs_ai"` or `"pass_and_play"`)
+    - `ai_difficulty` (`"easy"`, `"medium"`, `"hard"`, `"expert"`, or `""` for Pass & Play)
+    - `human_side_choice` (`"x"`, `"o"`, `"random"`, or `""` for Pass & Play) and resolved `human_mark` (`1` for `X`, `2` for `O`, or `0` for Pass & Play)
+    - `cells` (`Array[int]` of all `81` micro cell states)
+    - `sub_board_states` (`Array[int]` of all `9` sub-board ownership states)
+    - `active_target_board` (`int`, `-1` for Free Move or `0..8` for forced sub-board)
+    - `current_player` (`int`, `1` for `X` or `2` for `O`)
+    - `last_move` (`Dictionary` or encoded index `{"sub_board": int, "cell": int}`, `-1` on opening turn)
+    - `undo_history` (`Array` of serialized move snapshots)
+    - `elapsed_seconds` (`int`)
+    - `status` (`"IN_PROGRESS"` or `"COMPLETED"`)
+  - Automatically flushes on every committed move, undo action, `<` Back navigation, and application focus loss / close notifications (`NOTIFICATION_APPLICATION_FOCUS_OUT`, `NOTIFICATION_APPLICATION_PAUSED`, `NOTIFICATION_WM_WINDOW_FOCUS_OUT`, `NOTIFICATION_WM_CLOSE_REQUEST`). Clears the active slot upon match completion (`Win`, `Loss`, or `Draw`).
+  - Gracefully recovers from missing or malformed JSON files via `push_warning(...)` without crashing.
+- **REQ-5.2 - Lifetime Player Statistics (`StatsManagerAutoLoad` in `game/autoloads/stats_manager.gd`):**
+  - Persists lifetime statistics atomically to `user://stats.json` (configurable path for isolated unit tests) with strict `int()` coercion on JSON reload.
+  - Tracks per-difficulty (`"easy"`, `"medium"`, `"hard"`, `"expert"`) records (`games_played`, `wins`, `losses`, `draws`, `current_streak`, `best_streak`, `fastest_win_seconds`) alongside `"pass_and_play"` match totals (`games_played`, `x_wins`, `o_wins`, `draws`).
+
+---
+
+## 6. Platform Specifics, Export & CI/CD
+
+- **REQ-6.1 - Portrait Display, Renderer & Power Efficiency:**
+  - Logical viewport locked to `720x1280` portrait (`window/handheld/orientation=1`, `window/stretch/mode="canvas_items"`, `window/stretch/aspect="expand"`), `screen/immersive_mode=false` so Android status and navigation bars remain visible, and `SafeAreaLayout` inset handling on all top-level screens.
+  - `renderer/rendering_method="gl_compatibility"`, `renderer/rendering_method.mobile="gl_compatibility"`, `window/vsync/vsync_mode=1`, and `window/touchscreen/emulate_touch_from_mouse=true`.
+- **REQ-6.2 - Export Packaging & Resource Access:**
+  - Both `Android` (`preset.0`) and `Web` (`preset.1`) include `*.ttf, *.txt, *.json` in `include_filter` in `game/export_presets.cfg`.
+  - Scene transitions and packaged asset existence checks use `change_scene_to_file()` and `ResourceLoader.exists()` (never `FileAccess.file_exists()` on `res://` scenes/resources, which get remapped in exported `.pck` builds).
+- **REQ-6.3 - Android 16 KiB Alignment & Release Workflows:**
+  - Exported as `UltimateTicTacToe.aab` (`min_sdk=24`, `target_sdk=36`, `gradle_build/export_debug_symbols=true`) and verified via `scripts/validate_android_16kb.py`, `bundletool`, and `zipalign -c -P 16 -v 4`.
+  - GitHub Actions pipelines cover PR/branch testing (`ci.yml`), GitHub Release Android bundle & debug symbol publishing (`android_release.yml`), Google Play track deployment (`play_release.yml` targeting `com.AudrainEntertainment.UltimateTicTacToe` with safe `env:` secret guards), and Web/Itch.io deployment (`web_release.yml`).
+
+---
+
+## 7. Asset Management and Git Storage
+
+- **Template & Core Branding Assets in Git:** Starter fonts in `game/assets/fonts/` (`DejaVuSans.ttf`, `NotoSansSymbols-Regular.ttf`) and icons/badges in `game/assets/icons/` (`icon.png`, `icon_foreground.png`, `icon_background.png`, `OpenGameStack.png`, `OpenGameStackMonoChrome.png`, `AudrainEntertainment.png`, `github_icon.png`, `web_icon.png`) are stored directly in standard Git history (`filter: unset`) to prevent LFS 404 pointer errors across clones and headless CI runs.
+- **Large Binary Media via Git LFS:** User-added large binary media (audio, high-res source archives, video, 3D models) use Git LFS per `.gitattributes` (`git lfs install`).

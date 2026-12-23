@@ -1,11 +1,15 @@
-# [Game Name] - Godot AI Template
+# Ultimate Tic-Tac-Toe
 
-An AI-first Godot 4.7.2 project template featuring built-in CI/CD pipelines, strict documentation standards, and automated agent orchestration.
+An open-source 1930s-styled Godot 4.7.2 strategy game played across nine interconnected Tic-Tac-Toe boards. Built as an **OpenGameStack (OGS)** project and v2.0 remake of *Ultimate Tic-Tac-Toe* (`com.AudrainEntertainment.UltimateTicTacToe`), featuring Single Player vs. AI and 2-Player Pass & Play modes, strict static typing, and automated CI/CD pipelines.
 
 ## Getting Started
-1. Click **Use this template** to create a new repository.
+1. Clone this repository (`https://github.com/OpenGameStack-Games/UltimateTicTacToe`).
 2. Ensure you have Godot 4.7.2 installed and add the directory containing the executable to your system's `PATH` environment variable. Make sure the executable is named `godot` (or `godot.exe` / `godot.bat` on Windows) so the command line can find it.
-3. Ask your AI Agent to run the [`project-bootstrap`](.agents/skills/project-bootstrap/SKILL.md) skill to rename `[Game Name]` and `com.example.game` and set up your initial game requirements!
+3. Run the headless asset import and automated test suite:
+   ```powershell
+   godot --headless --editor --quit --path game
+   godot --headless --path game -s res://tests/test_runner.gd
+   ```
 
 ## AI Agent Architecture (`AGENTS.md` & `.agents/`)
 This repository is structured for autonomous and pair-programming AI agents:
@@ -56,7 +60,7 @@ For assistant integration in Claude Desktop or IDEs:
    "mcpServers": {
      "godot": {
        "command": "node",
-       "args": ["/path/to/godot-mcp/build/index.js", "/path/to/your/game"]
+       "args": ["/path/to/godot-mcp/build/index.js", "/path/to/UltimateTicTacToe/game"]
      }
    }
    ```
@@ -65,7 +69,7 @@ For assistant integration in Claude Desktop or IDEs:
 ## Cross-Platform Builds & CI/CD
 This template includes production-tested GitHub Actions workflows:
 - **Continuous Integration (`ci.yml`):** Automatically runs on every Pull Request and push to `main`. Executes Python unit tests, runs a headless Godot asset import pass, and runs the GDScript unit test suite (`res://tests/test_runner.gd`).
-- **Android Release (`android_release.yml`):** Automatically triggers on tag push (`v*`). Runs headless tests, validates 16 KiB page size compliance, builds an Android App Bundle (`.aab`) with ProGuard mappings and native debug symbols, signs the bundle, and publishes release assets.
+- **Android Release (`android_release.yml`):** Automatically triggers on tag push (`v*`). Runs headless tests, validates 16 KiB page size compliance, builds `UltimateTicTacToe.aab` with ProGuard mappings and native debug symbols, signs the bundle when `KEYSTORE_BASE64` is configured, uploads the `UltimateTicTacToe-Android` workflow artifact, and publishes release assets.
 - **Web Release (`web_release.yml`):** Automatically builds an HTML5 Web export, attaches a zip archive to GitHub Releases, and supports automated deployment to Itch.io via Butler when `BUTLER_API_KEY`, `ITCH_USERNAME`, and `ITCH_GAME` secrets are configured.
 - **GL Compatibility Renderer:** Configured out of the box with `gl_compatibility` (OpenGL ES 3.0 / WebGL 2.0), guaranteeing optimal compatibility across Web/HTML5 exports and Android mobile hardware.
 
