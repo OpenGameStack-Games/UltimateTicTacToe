@@ -42,10 +42,15 @@ const MODE_LABELS: Dictionary = {
 
 const FREE_MOVE_TEXT: String = "FREE MOVE - PLAY ANY OPEN BOARD"
 const MATCH_COMPLETE_TEXT: String = "MATCH COMPLETE"
+const DEFAULT_MATCH_END_REVEAL_DELAY_SECONDS: float = 1.20
 const _MENU_FONT_SIZE: int = 26
 const _MENU_V_SEPARATION: int = 16
 const _MENU_PAD_H: float = 20.0
 const _MENU_PAD_V: float = 14.0
+
+## Delay before opening VictoryOverlay on match completion so final mark pop,
+## sub-board stamp, and winning macro line animations play unobstructed.
+@export var match_end_reveal_delay_seconds: float = DEFAULT_MATCH_END_REVEAL_DELAY_SECONDS
 
 var _game_manager: Node = null
 var _time_manager: Node = null
@@ -59,6 +64,11 @@ var _scene_changer: Callable = Callable()
 var _nodes_ready: bool = false
 var _paused_for_utility_modal: bool = false
 var _bottom_controls_concealed: bool = false
+
+var _match_end_reveal_pending: bool = false
+var _match_end_reveal_remaining: float = 0.0
+var _pending_victory_payload: Dictionary = {}
+var _enforce_reveal_delay_in_headless: bool = false
 
 var _background: ColorRect = null
 var _safe_area_layout: SafeAreaLayout = null
@@ -95,7 +105,13 @@ func _ready() -> void:
 	refresh_ui()
 
 
+func _process(delta: float) -> void:
+	if _match_end_reveal_pending:
+		step_match_end_reveal(delta)
+
+
 func _exit_tree() -> void:
+	cancel_match_end_reveal()
 	_disconnect_game_manager()
 	_disconnect_time_manager()
 
@@ -165,6 +181,43 @@ func set_scene_changer(changer: Callable) -> void:
 	_scene_changer = changer
 
 
+## Allows deterministic headless unit tests (where `is_inside_tree()` is false)
+## to arm the match-end reveal delay and advance it via `step_match_end_reveal()`.
+func set_enforce_reveal_delay_in_headless(enabled: bool) -> void:
+	_enforce_reveal_delay_in_headless = enabled
+
+
+## Returns true while waiting for the choreographed match-end reveal delay.
+func is_match_end_reveal_pending() -> bool:
+	return _match_end_reveal_pending
+
+
+## Returns the remaining match-end reveal countdown time in seconds.
+func get_match_end_reveal_remaining() -> float:
+	return _match_end_reveal_remaining
+
+
+## Advances a pending match-end reveal countdown by `delta` seconds.
+## Opens VictoryOverlay and returns true once the countdown completes.
+func step_match_end_reveal(delta: float) -> bool:
+	if not _match_end_reveal_pending:
+		return false
+	if delta > 0.0:
+		_match_end_reveal_remaining -= delta
+	# Small epsilon avoids IEEE-754 drift (e.g. 1.20 - 0.60 - 0.59 - 0.01 > 0.0).
+	if _match_end_reveal_remaining <= 0.0001:
+		_open_pending_victory_overlay()
+		return true
+	return false
+
+
+## Cancels any pending match-end reveal countdown and clears queued summary data.
+func cancel_match_end_reveal() -> void:
+	_match_end_reveal_pending = false
+	_match_end_reveal_remaining = 0.0
+	_pending_victory_payload.clear()
+
+
 ## Synchronizes header labels, timer text, turn/routing banner, BoardUI state
 ## and interactivity, bottom control states, and Admire Board visibility.
 func refresh_ui() -> void:
@@ -195,18 +248,19 @@ func refresh_ui() -> void:
 	var match_active: bool = _is_match_active(gm)
 	var modal_open: bool = _is_any_modal_open()
 	var can_undo_now: bool = _can_undo(gm)
+	var reveal_pending: bool = _match_end_reveal_pending
 
 	if _pause_button != null:
-		_pause_button.disabled = (not match_active) or modal_open
+		_pause_button.disabled = (not match_active) or modal_open or reveal_pending
 
 	if _undo_button != null:
-		_undo_button.disabled = is_admiring or modal_open or (not can_undo_now)
+		_undo_button.disabled = is_admiring or modal_open or reveal_pending or (not can_undo_now)
 
 	if _stats_button != null:
-		_stats_button.disabled = is_admiring or modal_open
+		_stats_button.disabled = is_admiring or modal_open or reveal_pending
 
 	if _rules_button != null:
-		_rules_button.disabled = is_admiring or modal_open
+		_rules_button.disabled = is_admiring or modal_open or reveal_pending
 
 	_sync_board_interactivity(gm, board)
 
@@ -480,6 +534,7 @@ func _ensure_standalone_match_if_needed() -> void:
 
 
 func _on_back_button_pressed() -> void:
+	cancel_match_end_reveal()
 	var gm: Node = _resolve_game_manager()
 	if _is_match_active(gm):
 		var sm: Node = _resolve_save_manager("flush_save")
@@ -515,6 +570,7 @@ func _open_pause_overlay() -> bool:
 
 
 func _on_session_menu_id_pressed(menu_id: int) -> void:
+	cancel_match_end_reveal()
 	var gm: Node = _resolve_game_manager("restart_current_match")
 	if gm == null:
 		push_warning("GameplayScreen: GameManager unavailable for session menu action %d." % menu_id)
@@ -551,7 +607,7 @@ func _try_undo() -> bool:
 
 
 func _on_stats_button_pressed() -> void:
-	if _statistics_screen == null or _is_any_modal_open():
+	if _statistics_screen == null or _is_any_modal_open() or _match_end_reveal_pending:
 		return
 	var gm: Node = _resolve_game_manager()
 	_pause_timer_for_utility_modal(gm)
@@ -563,7 +619,7 @@ func _on_stats_button_pressed() -> void:
 
 
 func _on_rules_button_pressed() -> void:
-	if _how_to_play_modal == null or _is_any_modal_open():
+	if _how_to_play_modal == null or _is_any_modal_open() or _match_end_reveal_pending:
 		return
 	var gm: Node = _resolve_game_manager()
 	_pause_timer_for_utility_modal(gm)
@@ -609,6 +665,7 @@ func _on_board_cell_pressed(sub_board_index: int, cell_index: int) -> void:
 
 
 func _on_match_started() -> void:
+	cancel_match_end_reveal()
 	_paused_for_utility_modal = false
 	_close_overlays_for_restart()
 	refresh_ui()
@@ -652,17 +709,59 @@ func _on_match_completed(summary: Dictionary) -> void:
 	if stats_tab_key.is_empty():
 		stats_tab_key = VictoryOverlay.DEFAULT_STATS_TAB
 
-	refresh_ui()
+	_pending_victory_payload = {
+		"outcome_title": outcome_title,
+		"mode_subtitle": mode_subtitle,
+		"elapsed_seconds": elapsed_seconds,
+		"stats_tab_key": stats_tab_key,
+	}
 
+	var should_delay: bool = (
+		match_end_reveal_delay_seconds > 0.0
+		and (is_inside_tree() or _enforce_reveal_delay_in_headless)
+	)
+
+	if should_delay:
+		_match_end_reveal_pending = true
+		_match_end_reveal_remaining = match_end_reveal_delay_seconds
+		refresh_ui()
+		_lock_controls_for_match_end()
+		print_debug("GameplayScreen: Delaying VictoryOverlay reveal by %.2fs." % match_end_reveal_delay_seconds)
+		return
+
+	cancel_match_end_reveal()
+	refresh_ui()
 	if _victory_overlay != null:
 		_victory_overlay.open_victory(outcome_title, mode_subtitle, elapsed_seconds, stats_tab_key)
+	_lock_controls_for_match_end()
 
+
+func _open_pending_victory_overlay() -> void:
+	var payload: Dictionary = _pending_victory_payload.duplicate()
+	cancel_match_end_reveal()
+	refresh_ui()
+	if _victory_overlay != null and not payload.is_empty():
+		_victory_overlay.open_victory(
+			str(payload.get("outcome_title", VictoryOverlay.OUTCOME_VICTORY)),
+			str(payload.get("mode_subtitle", "")),
+			int(payload.get("elapsed_seconds", 0)),
+			str(payload.get("stats_tab_key", VictoryOverlay.DEFAULT_STATS_TAB))
+		)
+	_lock_controls_for_match_end()
+
+
+func _lock_controls_for_match_end() -> void:
 	if _board_ui != null:
 		_board_ui.set_interactive(false)
 	if _undo_button != null:
 		_undo_button.disabled = true
 	if _pause_button != null:
 		_pause_button.disabled = true
+	if _match_end_reveal_pending:
+		if _stats_button != null:
+			_stats_button.disabled = true
+		if _rules_button != null:
+			_rules_button.disabled = true
 
 
 func _on_time_updated(_seconds: int, formatted_str: String) -> void:
@@ -748,6 +847,11 @@ func _update_turn_routing_banner(gm: Node, board: UltimateBoard) -> void:
 		_routing_label.text = FREE_MOVE_TEXT
 		return
 
+	if _match_end_reveal_pending:
+		_turn_label.text = str(_pending_victory_payload.get("outcome_title", _compute_outcome_title_from_board(gm, board)))
+		_routing_label.text = MATCH_COMPLETE_TEXT
+		return
+
 	if board.is_match_over() or _is_match_completed(gm):
 		_turn_label.text = _compute_outcome_title_from_board(gm, board)
 		_routing_label.text = MATCH_COMPLETE_TEXT
@@ -779,7 +883,13 @@ func _sync_board_interactivity(gm: Node, board: UltimateBoard) -> void:
 	if _board_ui == null:
 		return
 	var allow_input: bool = false
-	if gm != null and board != null and _is_match_active(gm) and board.match_status == UltimateBoard.MatchStatus.IN_PROGRESS:
+	if (
+		not _match_end_reveal_pending
+		and gm != null
+		and board != null
+		and _is_match_active(gm)
+		and board.match_status == UltimateBoard.MatchStatus.IN_PROGRESS
+	):
 		if not _is_ai_thinking(gm) and not _is_any_modal_open():
 			var mode: String = _get_mode(gm)
 			if mode == SaveManagerAutoLoad.MODE_PASS_AND_PLAY:

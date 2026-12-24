@@ -61,3 +61,10 @@ sub_board_index = 7
 [node name="SubBoard8" parent="OuterFrame/MacroGrid" instance=ExtResource("2_sub_board")]
 layout_mode = 2
 sub_board_index = 8
+
+[node name="WinLineOverlay" type="Control" parent="OuterFrame"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2

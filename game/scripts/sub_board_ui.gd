@@ -25,6 +25,17 @@ const DRAW_FONT_MAX: int = 38
 const DRAW_FONT_SCALE: float = 0.145
 const STAMP_ARC_SEGMENTS: int = 64
 
+const STAMP_DELAY_SECONDS: float = 0.09
+const STAMP_START_SCALE: float = 1.38
+const STAMP_UNDERSHOOT_SCALE: float = 0.93
+const STAMP_SLAM_DURATION: float = 0.14
+const STAMP_SETTLE_DURATION: float = 0.17
+const MICRO_DIM_DURATION: float = 0.24
+const WIN_PULSE_PEAK_SCALE: float = 1.12
+const WIN_PULSE_UP_DURATION: float = 0.11
+const WIN_PULSE_DOWN_DURATION: float = 0.13
+const COLOR_WIN_BORDER_PULSE: Color = Color("#ffffff")
+
 @export var sub_board_index: int = 0
 
 var _micro_grid: GridContainer = null
@@ -41,15 +52,32 @@ var _match_in_progress: bool = true
 var _board_interactive: bool = true
 var _is_initialized: bool = false
 
+var _stamp_scale: float = 1.0
+var _stamp_alpha: float = 0.0
+var _win_pulse_scale: float = 1.0
+var _stamp_tween: Tween = null
+var _win_pulse_tween: Tween = null
+var _is_stamp_animating: bool = false
+var _is_win_pulse_animating: bool = false
+var _stamp_animation_count: int = 0
+var _win_pulse_count: int = 0
+
 
 func _ready() -> void:
 	_ensure_initialized()
 	_update_draw_label_font_size()
+	_update_stamp_label_pivot()
+
+
+func _exit_tree() -> void:
+	_stop_stamp_animation(false)
+	_stop_win_pulse_animation(false)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _is_initialized:
 		_update_draw_label_font_size()
+		_update_stamp_label_pivot()
 		if _stamp_overlay != null:
 			_stamp_overlay.queue_redraw()
 
@@ -118,6 +146,7 @@ func _ensure_initialized() -> void:
 			_stamp_label.add_theme_font_override("font", _stamp_font)
 			_stamp_label.add_theme_color_override("font_color", COLOR_DRAW_BADGE_TEXT)
 			_update_draw_label_font_size()
+			_update_stamp_label_pivot()
 	else:
 		push_error("SubBoardUI: Missing required child Control 'StampOverlay'.")
 
@@ -131,16 +160,20 @@ func configure(index: int) -> void:
 
 
 ## Updates frame highlight, dimming, stamp overlay, and all 9 child CellUI states.
+## When `allow_animation` is true, newly placed marks pop in immediately and a
+## newly closed sub-board plays its staggered rubber-hose stamp thump.
 func apply_from_board(
 	board: UltimateBoard,
 	is_active_target: bool,
 	is_winning_sub_board: bool,
-	board_interactive: bool
+	board_interactive: bool,
+	allow_animation: bool = false
 ) -> void:
 	_ensure_initialized()
 	if board == null:
 		return
 
+	var prev_state: int = _sub_board_state
 	var state: int = board.get_sub_board_state(sub_board_index)
 	var match_in_progress: bool = (board.match_status == UltimateBoard.MatchStatus.IN_PROGRESS)
 	var lm_sub: int = int(board.last_move.get("sub_board", UltimateBoard.UNSET_INDEX))
@@ -152,7 +185,8 @@ func apply_from_board(
 	_match_in_progress = match_in_progress
 	_board_interactive = board_interactive
 
-	_apply_frame_and_stamp()
+	var animate_stamp: bool = (allow_animation and prev_state == UltimateBoard.OPEN and state != UltimateBoard.OPEN)
+	_apply_frame_and_stamp(animate_stamp, prev_state != state)
 
 	var is_closed: bool = (state != UltimateBoard.OPEN)
 	for cell_idx: int in range(_cells.size()):
@@ -171,7 +205,8 @@ func apply_from_board(
 			is_playable,
 			_is_active_target,
 			_is_winning_sub_board,
-			is_closed
+			is_closed,
+			allow_animation
 		)
 
 
@@ -181,18 +216,21 @@ func apply_state(
 	is_active_target: bool,
 	is_winning_sub_board: bool,
 	match_in_progress: bool,
-	board_interactive: bool
+	board_interactive: bool,
+	allow_animation: bool = false
 ) -> void:
 	_ensure_initialized()
+	var prev_state: int = _sub_board_state
 	_sub_board_state = sub_board_state
 	_is_active_target = is_active_target and match_in_progress and sub_board_state == UltimateBoard.OPEN
 	_is_winning_sub_board = is_winning_sub_board
 	_match_in_progress = match_in_progress
 	_board_interactive = board_interactive
-	_apply_frame_and_stamp()
+	var animate_stamp: bool = (allow_animation and prev_state == UltimateBoard.OPEN and sub_board_state != UltimateBoard.OPEN)
+	_apply_frame_and_stamp(animate_stamp, prev_state != sub_board_state)
 
 
-func _apply_frame_and_stamp() -> void:
+func _apply_frame_and_stamp(animate_stamp: bool = false, state_changed: bool = true) -> void:
 	# GridContainer children must always stay visible to preserve 3x3 positions.
 	visible = true
 
@@ -205,14 +243,11 @@ func _apply_frame_and_stamp() -> void:
 		border_color = ThemeConstants.COLOR_ACTIVE_BOARD_HIGHLIGHT
 		divider_color = COLOR_MICRO_DIVIDER_ACTIVE
 
-	_panel_style.border_color = border_color
+	if not _is_win_pulse_animating:
+		_panel_style.border_color = border_color
 	_panel_style.bg_color = divider_color
 
 	var is_closed: bool = (_sub_board_state != UltimateBoard.OPEN)
-	if _micro_grid != null:
-		var target_alpha: float = CLOSED_MICRO_ALPHA if is_closed else OPEN_MICRO_ALPHA
-		_micro_grid.modulate = Color(1.0, 1.0, 1.0, target_alpha)
-
 	if _stamp_overlay != null:
 		_stamp_overlay.visible = is_closed
 		_stamp_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -225,7 +260,193 @@ func _apply_frame_and_stamp() -> void:
 				_stamp_label.text = ""
 				_stamp_label.visible = false
 		_update_draw_label_font_size()
+		_update_stamp_label_pivot()
+
+	if animate_stamp and is_closed:
+		play_stamp_animation()
+	elif not is_closed:
+		_stop_stamp_animation(true)
+	elif state_changed:
+		_stop_stamp_animation(true)
+	elif _stamp_overlay != null:
 		_stamp_overlay.queue_redraw()
+
+
+## Plays the staggered 1930s rubber-hose capture/draw stamp thump animation while
+## smoothly dimming MicroGrid from 1.0 to 0.28. Snaps cleanly when detached.
+func play_stamp_animation() -> void:
+	_ensure_initialized()
+	_stop_stamp_animation(false)
+	if _sub_board_state == UltimateBoard.OPEN:
+		return
+
+	_stamp_animation_count += 1
+	_update_stamp_label_pivot()
+
+	if not is_inside_tree():
+		_stamp_scale = 1.0
+		_stamp_alpha = 1.0
+		_is_stamp_animating = false
+		if _micro_grid != null:
+			_micro_grid.modulate = Color(1.0, 1.0, 1.0, CLOSED_MICRO_ALPHA)
+		_sync_stamp_visual_transforms()
+		return
+
+	_is_stamp_animating = true
+	_stamp_scale = STAMP_START_SCALE
+	_stamp_alpha = 0.0
+	if _micro_grid != null:
+		_micro_grid.modulate = Color(1.0, 1.0, 1.0, OPEN_MICRO_ALPHA)
+	_sync_stamp_visual_transforms()
+
+	var tween: Tween = create_tween()
+	if tween == null:
+		_stop_stamp_animation(true)
+		return
+	_stamp_tween = tween
+	tween.set_parallel(false)
+	# Brief stagger lets the 3rd micro X/O mark pop before the stamp slams down.
+	tween.tween_interval(STAMP_DELAY_SECONDS)
+	tween.tween_method(_set_stamp_scale, STAMP_START_SCALE, STAMP_UNDERSHOOT_SCALE, STAMP_SLAM_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_method(_set_stamp_alpha, 0.0, 1.0, STAMP_SLAM_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if _micro_grid != null:
+		tween.parallel().tween_property(_micro_grid, "modulate:a", CLOSED_MICRO_ALPHA, MICRO_DIM_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_method(_set_stamp_scale, STAMP_UNDERSHOOT_SCALE, 1.0, STAMP_SETTLE_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(_on_stamp_tween_finished)
+
+
+## Sequentially pulses a winning macro sub-board's stamp and frame border color
+## without changing panel widths or container minimum dimensions.
+func play_win_pulse(delay_seconds: float = 0.0) -> void:
+	_ensure_initialized()
+	_stop_win_pulse_animation(false)
+	if not _is_winning_sub_board:
+		return
+
+	_win_pulse_count += 1
+	_update_stamp_label_pivot()
+
+	if not is_inside_tree():
+		_win_pulse_scale = 1.0
+		_is_win_pulse_animating = false
+		_panel_style.border_color = ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT
+		_sync_stamp_visual_transforms()
+		return
+
+	_is_win_pulse_animating = true
+	var tween: Tween = create_tween()
+	if tween == null:
+		_stop_win_pulse_animation(true)
+		return
+	_win_pulse_tween = tween
+	tween.set_parallel(false)
+	if delay_seconds > 0.0:
+		tween.tween_interval(delay_seconds)
+	tween.tween_method(_set_win_pulse_scale, 1.0, WIN_PULSE_PEAK_SCALE, WIN_PULSE_UP_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_method(_set_border_color, ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT, COLOR_WIN_BORDER_PULSE, WIN_PULSE_UP_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_method(_set_win_pulse_scale, WIN_PULSE_PEAK_SCALE, 1.0, WIN_PULSE_DOWN_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.parallel().tween_method(_set_border_color, COLOR_WIN_BORDER_PULSE, ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT, WIN_PULSE_DOWN_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(_on_win_pulse_finished)
+
+
+## Cancels any active stamp, pulse, and child cell mark animations and snaps to rest.
+func reset_animations() -> void:
+	_stop_stamp_animation(true)
+	_stop_win_pulse_animation(true)
+	for cell: CellUI in _cells:
+		cell.reset_animations()
+
+
+func _stop_stamp_animation(snap_to_rest: bool = true) -> void:
+	if _stamp_tween != null and is_instance_valid(_stamp_tween):
+		_stamp_tween.kill()
+	_stamp_tween = null
+	_is_stamp_animating = false
+	if snap_to_rest:
+		var is_closed: bool = (_sub_board_state != UltimateBoard.OPEN)
+		_stamp_scale = 1.0
+		_stamp_alpha = 1.0 if is_closed else 0.0
+		if _micro_grid != null:
+			var target_alpha: float = CLOSED_MICRO_ALPHA if is_closed else OPEN_MICRO_ALPHA
+			_micro_grid.modulate = Color(1.0, 1.0, 1.0, target_alpha)
+		_sync_stamp_visual_transforms()
+
+
+func _stop_win_pulse_animation(snap_to_rest: bool = true) -> void:
+	if _win_pulse_tween != null and is_instance_valid(_win_pulse_tween):
+		_win_pulse_tween.kill()
+	_win_pulse_tween = null
+	_is_win_pulse_animating = false
+	if snap_to_rest:
+		_win_pulse_scale = 1.0
+		if _panel_style != null:
+			var border_color: Color = ThemeConstants.COLOR_INACTIVE_SUBBOARD
+			if _is_winning_sub_board:
+				border_color = ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT
+			elif _is_active_target:
+				border_color = ThemeConstants.COLOR_ACTIVE_BOARD_HIGHLIGHT
+			_panel_style.border_color = border_color
+		_sync_stamp_visual_transforms()
+
+
+func _on_stamp_tween_finished() -> void:
+	_stamp_tween = null
+	_is_stamp_animating = false
+	_stamp_scale = 1.0
+	_stamp_alpha = 1.0 if _sub_board_state != UltimateBoard.OPEN else 0.0
+	if _micro_grid != null and _sub_board_state != UltimateBoard.OPEN:
+		_micro_grid.modulate = Color(1.0, 1.0, 1.0, CLOSED_MICRO_ALPHA)
+	_sync_stamp_visual_transforms()
+
+
+func _on_win_pulse_finished() -> void:
+	_win_pulse_tween = null
+	_is_win_pulse_animating = false
+	_win_pulse_scale = 1.0
+	if _panel_style != null and _is_winning_sub_board:
+		_panel_style.border_color = ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT
+	_sync_stamp_visual_transforms()
+
+
+func _set_stamp_scale(value: float) -> void:
+	_stamp_scale = value
+	_sync_stamp_visual_transforms()
+
+
+func _set_stamp_alpha(value: float) -> void:
+	_stamp_alpha = clampf(value, 0.0, 1.0)
+	_sync_stamp_visual_transforms()
+
+
+func _set_win_pulse_scale(value: float) -> void:
+	_win_pulse_scale = value
+	_sync_stamp_visual_transforms()
+
+
+func _set_border_color(color: Color) -> void:
+	if _panel_style != null:
+		_panel_style.border_color = color
+
+
+func _sync_stamp_visual_transforms() -> void:
+	var total_scale: float = _stamp_scale * _win_pulse_scale
+	if _stamp_label != null:
+		_update_stamp_label_pivot()
+		_stamp_label.scale = Vector2(total_scale, total_scale)
+		_stamp_label.modulate.a = _stamp_alpha
+	if _stamp_overlay != null:
+		_stamp_overlay.queue_redraw()
+
+
+func _update_stamp_label_pivot() -> void:
+	if _stamp_label == null:
+		return
+	var target_size: Vector2 = _stamp_label.size
+	if (target_size.x <= 0.0 or target_size.y <= 0.0) and _stamp_overlay != null:
+		target_size = _stamp_overlay.size
+	if target_size.x <= 0.0 or target_size.y <= 0.0:
+		target_size = size
+	_stamp_label.pivot_offset = target_size * 0.5
 
 
 func _update_draw_label_font_size() -> void:
@@ -241,24 +462,37 @@ func _update_draw_label_font_size() -> void:
 func _on_stamp_overlay_draw() -> void:
 	if _stamp_overlay == null:
 		return
+	if _stamp_alpha <= 0.0:
+		return
 	var rect_size: Vector2 = _stamp_overlay.size
 	if rect_size.x <= 0.0 or rect_size.y <= 0.0:
 		return
 	var center: Vector2 = rect_size * 0.5
 	var min_dim: float = minf(rect_size.x, rect_size.y)
+	var total_scale: float = _stamp_scale * _win_pulse_scale
 
 	if _sub_board_state == UltimateBoard.WON_X:
-		_stamp_overlay.draw_rect(Rect2(Vector2.ZERO, rect_size), COLOR_STAMP_BACKDROP_WON, true)
-		_draw_rubber_hose_x(center, min_dim)
+		_stamp_overlay.draw_rect(Rect2(Vector2.ZERO, rect_size), _with_alpha(COLOR_STAMP_BACKDROP_WON, _stamp_alpha), true)
+		_stamp_overlay.draw_set_transform(center, 0.0, Vector2(total_scale, total_scale))
+		_draw_rubber_hose_x(Vector2.ZERO, min_dim, _stamp_alpha)
+		_stamp_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif _sub_board_state == UltimateBoard.WON_O:
-		_stamp_overlay.draw_rect(Rect2(Vector2.ZERO, rect_size), COLOR_STAMP_BACKDROP_WON, true)
-		_draw_rubber_hose_o(center, min_dim)
+		_stamp_overlay.draw_rect(Rect2(Vector2.ZERO, rect_size), _with_alpha(COLOR_STAMP_BACKDROP_WON, _stamp_alpha), true)
+		_stamp_overlay.draw_set_transform(center, 0.0, Vector2(total_scale, total_scale))
+		_draw_rubber_hose_o(Vector2.ZERO, min_dim, _stamp_alpha)
+		_stamp_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif _sub_board_state == UltimateBoard.DRAW:
-		_stamp_overlay.draw_rect(Rect2(Vector2.ZERO, rect_size), COLOR_STAMP_BACKDROP_DRAW, true)
-		_draw_draw_badge(center, rect_size)
+		_stamp_overlay.draw_rect(Rect2(Vector2.ZERO, rect_size), _with_alpha(COLOR_STAMP_BACKDROP_DRAW, _stamp_alpha), true)
+		_stamp_overlay.draw_set_transform(center, 0.0, Vector2(total_scale, total_scale))
+		_draw_draw_badge(Vector2.ZERO, rect_size, _stamp_alpha)
+		_stamp_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _draw_rubber_hose_x(center: Vector2, min_dim: float) -> void:
+func _with_alpha(color: Color, alpha_mult: float) -> Color:
+	return Color(color.r, color.g, color.b, color.a * clampf(alpha_mult, 0.0, 1.0))
+
+
+func _draw_rubber_hose_x(center: Vector2, min_dim: float, alpha_mult: float) -> void:
 	var half_span: float = min_dim * 0.255
 	var core_w: float = maxf(min_dim * 0.145, 8.0)
 	var ink_w: float = core_w + maxf(min_dim * 0.06, 4.0)
@@ -271,21 +505,21 @@ func _draw_rubber_hose_x(center: Vector2, min_dim: float) -> void:
 	var b2: Vector2 = center + Vector2(-half_span, half_span)
 
 	# Drop shadow pass.
-	_draw_rounded_stroke(a1 + shadow_offset, a2 + shadow_offset, ink_w, COLOR_STAMP_SHADOW)
-	_draw_rounded_stroke(b1 + shadow_offset, b2 + shadow_offset, ink_w, COLOR_STAMP_SHADOW)
+	_draw_rounded_stroke(a1 + shadow_offset, a2 + shadow_offset, ink_w, _with_alpha(COLOR_STAMP_SHADOW, alpha_mult))
+	_draw_rounded_stroke(b1 + shadow_offset, b2 + shadow_offset, ink_w, _with_alpha(COLOR_STAMP_SHADOW, alpha_mult))
 
 	# Optional winning-line accent halo.
 	if _is_winning_sub_board:
-		_draw_rounded_stroke(a1, a2, halo_w, ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT)
-		_draw_rounded_stroke(b1, b2, halo_w, ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT)
+		_draw_rounded_stroke(a1, a2, halo_w, _with_alpha(ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT, alpha_mult))
+		_draw_rounded_stroke(b1, b2, halo_w, _with_alpha(ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT, alpha_mult))
 
 	# Chunky 1930s black ink outline pass.
-	_draw_rounded_stroke(a1, a2, ink_w, ThemeConstants.COLOR_PANEL_BG)
-	_draw_rounded_stroke(b1, b2, ink_w, ThemeConstants.COLOR_PANEL_BG)
+	_draw_rounded_stroke(a1, a2, ink_w, _with_alpha(ThemeConstants.COLOR_PANEL_BG, alpha_mult))
+	_draw_rounded_stroke(b1, b2, ink_w, _with_alpha(ThemeConstants.COLOR_PANEL_BG, alpha_mult))
 
 	# Crisp white rubber-hose inner fill pass.
-	_draw_rounded_stroke(a1, a2, core_w, ThemeConstants.COLOR_FOREGROUND)
-	_draw_rounded_stroke(b1, b2, core_w, ThemeConstants.COLOR_FOREGROUND)
+	_draw_rounded_stroke(a1, a2, core_w, _with_alpha(ThemeConstants.COLOR_FOREGROUND, alpha_mult))
+	_draw_rounded_stroke(b1, b2, core_w, _with_alpha(ThemeConstants.COLOR_FOREGROUND, alpha_mult))
 
 
 func _draw_rounded_stroke(from_pos: Vector2, to_pos: Vector2, width: float, color: Color) -> void:
@@ -295,30 +529,30 @@ func _draw_rounded_stroke(from_pos: Vector2, to_pos: Vector2, width: float, colo
 	_stamp_overlay.draw_circle(to_pos, cap_radius, color)
 
 
-func _draw_rubber_hose_o(center: Vector2, min_dim: float) -> void:
+func _draw_rubber_hose_o(center: Vector2, min_dim: float, alpha_mult: float) -> void:
 	var radius: float = min_dim * 0.275
 	var core_w: float = maxf(min_dim * 0.135, 8.0)
 	var ink_w: float = core_w + maxf(min_dim * 0.06, 4.0)
 	var halo_w: float = ink_w + maxf(min_dim * 0.04, 3.0)
 	var shadow_offset: Vector2 = Vector2(3.0, 4.0)
 
-	_stamp_overlay.draw_arc(center + shadow_offset, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, COLOR_STAMP_SHADOW, ink_w, true)
+	_stamp_overlay.draw_arc(center + shadow_offset, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, _with_alpha(COLOR_STAMP_SHADOW, alpha_mult), ink_w, true)
 	if _is_winning_sub_board:
-		_stamp_overlay.draw_arc(center, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT, halo_w, true)
-	_stamp_overlay.draw_arc(center, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, ThemeConstants.COLOR_PANEL_BG, ink_w, true)
-	_stamp_overlay.draw_arc(center, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, ThemeConstants.COLOR_FOREGROUND, core_w, true)
+		_stamp_overlay.draw_arc(center, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, _with_alpha(ThemeConstants.COLOR_WIN_LINE_HIGHLIGHT, alpha_mult), halo_w, true)
+	_stamp_overlay.draw_arc(center, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, _with_alpha(ThemeConstants.COLOR_PANEL_BG, alpha_mult), ink_w, true)
+	_stamp_overlay.draw_arc(center, radius, 0.0, TAU, STAMP_ARC_SEGMENTS, _with_alpha(ThemeConstants.COLOR_FOREGROUND, alpha_mult), core_w, true)
 
 
-func _draw_draw_badge(center: Vector2, rect_size: Vector2) -> void:
+func _draw_draw_badge(center: Vector2, rect_size: Vector2, alpha_mult: float) -> void:
 	var badge_w: float = rect_size.x * 0.72
 	var badge_h: float = clampf(rect_size.y * 0.28, 28.0, 62.0)
 	var badge_pos: Vector2 = center - Vector2(badge_w * 0.5, badge_h * 0.5)
 	var badge_rect: Rect2 = Rect2(badge_pos, Vector2(badge_w, badge_h))
 	var shadow_rect: Rect2 = Rect2(badge_pos + Vector2(2.0, 3.0), Vector2(badge_w, badge_h))
 
-	_stamp_overlay.draw_rect(shadow_rect, COLOR_STAMP_SHADOW, true)
-	_stamp_overlay.draw_rect(badge_rect, ThemeConstants.COLOR_INACTIVE_SUBBOARD, true)
-	_stamp_overlay.draw_rect(badge_rect, ThemeConstants.COLOR_TEXT_MUTED, false, 3.0)
+	_stamp_overlay.draw_rect(shadow_rect, _with_alpha(COLOR_STAMP_SHADOW, alpha_mult), true)
+	_stamp_overlay.draw_rect(badge_rect, _with_alpha(ThemeConstants.COLOR_INACTIVE_SUBBOARD, alpha_mult), true)
+	_stamp_overlay.draw_rect(badge_rect, _with_alpha(ThemeConstants.COLOR_TEXT_MUTED, alpha_mult), false, 3.0)
 
 
 func _on_cell_clicked(sub_idx: int, cell_idx: int) -> void:
@@ -376,3 +610,33 @@ func get_frame_border_color() -> Color:
 func get_stamp_font() -> FontVariation:
 	_ensure_initialized()
 	return _stamp_font
+
+
+## Returns the current stamp draw scale multiplier.
+func get_stamp_scale() -> float:
+	return _stamp_scale
+
+
+## Returns the current stamp draw alpha multiplier.
+func get_stamp_alpha() -> float:
+	return _stamp_alpha
+
+
+## Returns true while a live stamp thump tween is actively running.
+func is_stamp_animating() -> bool:
+	return _is_stamp_animating
+
+
+## Returns the total number of live stamp animations triggered on this sub-board.
+func get_stamp_animation_count() -> int:
+	return _stamp_animation_count
+
+
+## Returns true while a live winning-line pulse tween is actively running.
+func is_win_pulse_animating() -> bool:
+	return _is_win_pulse_animating
+
+
+## Returns the total number of winning-line pulses triggered on this sub-board.
+func get_win_pulse_count() -> int:
+	return _win_pulse_count

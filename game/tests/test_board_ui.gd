@@ -643,6 +643,164 @@ func test_bundled_web_fonts_and_glyph_coverage() -> void:
 	assert_null(board_ui.get_cell_ui(9, 0), "Overflow sub-board in get_cell_ui returns null.")
 
 
+func test_win_line_overlay_structure_states_and_clearing() -> void:
+	var board_ui: BoardUI = _mount_board(Vector2(707.0, 707.0))
+	var overlay: Control = board_ui.get_win_line_overlay()
+	assert_not_null(overlay, "BoardUI must expose OuterFrame/WinLineOverlay.")
+	if overlay == null:
+		return
+
+	assert_eq(overlay.get_parent(), board_ui.get_outer_frame(), "WinLineOverlay must live inside OuterFrame.")
+	assert_gt(overlay.get_index(), board_ui.get_macro_grid().get_index(), "WinLineOverlay must render above MacroGrid.")
+	assert_eq(overlay.mouse_filter, Control.MOUSE_FILTER_IGNORE, "WinLineOverlay must ignore mouse input.")
+	assert_eq(overlay.custom_minimum_size, Vector2.ZERO, "WinLineOverlay must contribute zero minimum size.")
+	assert_false(overlay.visible, "WinLineOverlay must start hidden.")
+	assert_approx(board_ui.get_win_line_progress(), 0.0, 0.001, "Initial win-line progress must be 0.0.")
+	assert_eq(board_ui.get_win_line_indices().size(), 0, "Initial win-line indices must be empty.")
+	assert_false(board_ui.is_win_line_animating(), "No win-line tween may run initially.")
+
+	# Binding an already-won board snaps the strike line statically without replaying tween.
+	var won_board: UltimateBoard = _make_macro_win_board()
+	board_ui.bind_board(won_board)
+	assert_true(overlay.visible, "Won board must reveal WinLineOverlay.")
+	assert_approx(board_ui.get_win_line_progress(), 1.0, 0.001, "Bound won board snaps win-line progress to 1.0.")
+	assert_eq(board_ui.get_win_line_indices(), [0, 4, 8], "Win-line indices must match [0, 4, 8].")
+	assert_false(board_ui.is_win_line_animating(), "bind_board() must not start a live win-line tween.")
+	assert_eq(board_ui.get_win_line_animation_count(), 0, "bind_board() must suppress win-line animation count.")
+
+	# Binding a MATCH_DRAW board clears WinLineOverlay cleanly.
+	board_ui.bind_board(_make_macro_draw_board())
+	assert_false(overlay.visible, "Draw board must hide WinLineOverlay.")
+	assert_approx(board_ui.get_win_line_progress(), 0.0, 0.001, "Draw board resets win-line progress to 0.0.")
+	assert_eq(board_ui.get_win_line_indices().size(), 0, "Draw board clears win-line indices.")
+
+	# Prepare a board one move away from winning top macro row [0, 1, 2].
+	var live_board: UltimateBoard = UltimateBoard.new()
+	live_board.sub_board_states[0] = UltimateBoard.WON_X
+	live_board.sub_board_states[1] = UltimateBoard.WON_X
+	live_board.cells[UltimateBoard.cell_flat_index(2, 0)] = UltimateBoard.PLAYER_X
+	live_board.cells[UltimateBoard.cell_flat_index(2, 1)] = UltimateBoard.PLAYER_X
+	live_board.move_count = 2
+	live_board.active_target_board = 2
+	live_board.current_player = UltimateBoard.PLAYER_X
+	board_ui.bind_board(live_board)
+	assert_false(overlay.visible, "In-progress board must hide WinLineOverlay.")
+
+	# Live winning move triggers win-line celebration and pulses all 3 winning sub-boards.
+	assert_true(live_board.make_move(2, 2), "Winning move (2, 2) must succeed.")
+	board_ui.refresh_from_board()
+	assert_true(overlay.visible, "Live macro win must show WinLineOverlay.")
+	assert_eq(board_ui.get_win_line_indices(), [0, 1, 2], "Live macro win indices must match [0, 1, 2].")
+	assert_approx(board_ui.get_win_line_progress(), 1.0, 0.001, "Detached headless test snaps win-line progress to 1.0.")
+	assert_eq(board_ui.get_win_line_animation_count(), 1, "Live macro win must trigger win-line animation once.")
+	assert_false(board_ui.is_win_line_animating(), "Detached headless test must not retain an active tween.")
+	for win_idx: int in [0, 1, 2]:
+		assert_eq(board_ui.get_sub_board_ui(win_idx).get_win_pulse_count(), 1, "Winning sub-board %d must receive pulse." % win_idx)
+
+	# Repeated refresh_from_board() must not re-trigger the celebration animation.
+	board_ui.refresh_from_board()
+	assert_eq(board_ui.get_win_line_animation_count(), 1, "Repeated refresh must not replay win-line animation.")
+
+	# Simulated undo (move_count drops below last synced) clears WinLineOverlay cleanly.
+	live_board.cells[UltimateBoard.cell_flat_index(2, 2)] = UltimateBoard.EMPTY
+	live_board.sub_board_states[2] = UltimateBoard.OPEN
+	live_board.match_status = UltimateBoard.MatchStatus.IN_PROGRESS
+	live_board.winning_macro_line.clear()
+	live_board.move_count = 2
+	board_ui.refresh_from_board()
+	assert_false(overlay.visible, "Undo must hide WinLineOverlay.")
+	assert_approx(board_ui.get_win_line_progress(), 0.0, 0.001, "Undo must reset win-line progress to 0.0.")
+	assert_eq(board_ui.get_win_line_indices().size(), 0, "Undo must clear win-line indices.")
+
+	# Re-play winning move, then verify reset clears WinLineOverlay.
+	live_board.active_target_board = 2
+	live_board.current_player = UltimateBoard.PLAYER_X
+	assert_true(live_board.make_move(2, 2))
+	board_ui.refresh_from_board()
+	assert_true(overlay.visible, "Replayed winning move shows WinLineOverlay.")
+	live_board.reset()
+	board_ui.refresh_from_board()
+	assert_false(overlay.visible, "Reset must hide WinLineOverlay.")
+	assert_approx(board_ui.get_win_line_progress(), 0.0, 0.001, "Reset must reset win-line progress.")
+
+	# Binding a fresh board or null clears any previous win line.
+	board_ui.bind_board(_make_macro_win_board())
+	assert_true(overlay.visible, "Macro win board shows win line.")
+	board_ui.bind_board(UltimateBoard.new())
+	assert_false(overlay.visible, "New bind_board() must clear previous win line.")
+	board_ui.bind_board(_make_macro_win_board())
+	board_ui.bind_board(null)
+	assert_false(overlay.visible, "bind_board(null) must clear previous win line.")
+
+
+func test_live_move_animations_suppression_and_min_size_invariance() -> void:
+	var board_ui: BoardUI = _mount_board(Vector2(707.0, 707.0))
+	var expected_cell_min: Vector2 = Vector2(24.0, 24.0)
+	var baseline_sub_min: Vector2 = board_ui.get_sub_board_ui(0).get_combined_minimum_size()
+
+	# Bulk bind_board() on a populated midgame board suppresses all pops and stamps.
+	var midgame: UltimateBoard = _make_mixed_midgame_board()
+	board_ui.bind_board(midgame)
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_eq(sub_ui.get_stamp_animation_count(), 0, "bind_board() must suppress stamp animation on sub-board %d." % sub_idx)
+		assert_false(sub_ui.is_stamp_animating(), "Detached bind_board() must have no running stamp tween.")
+		assert_approx(sub_ui.get_stamp_scale(), 1.0, 0.001, "Stamp scale rests at 1.0 after bind_board().")
+		var expected_stamp_alpha: float = 1.0 if sub_idx in [0, 1, 2] else 0.0
+		assert_approx(sub_ui.get_stamp_alpha(), expected_stamp_alpha, 0.001, "Stamp alpha snaps to resting value.")
+		assert_eq(sub_ui.get_combined_minimum_size(), baseline_sub_min, "SubBoardUI min size invariant after bind_board().")
+		for cell_idx: int in range(9):
+			var cell_ui: CellUI = sub_ui.get_cell_ui(cell_idx)
+			assert_eq(cell_ui.get_mark_pop_count(), 0, "bind_board() must suppress mark pop on (%d, %d)." % [sub_idx, cell_idx])
+			assert_false(cell_ui.is_mark_animating(), "Detached cell must not run tween.")
+			assert_eq(cell_ui.get_mark_label().scale, Vector2.ONE, "MarkLabel scale rests at Vector2.ONE.")
+			assert_approx(cell_ui.get_mark_label().modulate.a, 1.0, 0.001, "MarkLabel alpha rests at 1.0.")
+			assert_eq(cell_ui.get_combined_minimum_size(), expected_cell_min, "CellUI min size invariant at 24x24.")
+
+	# Prepare a fresh board with 2 X marks in sub-board 4 so a single live move closes it.
+	var board: UltimateBoard = UltimateBoard.new()
+	board.cells[UltimateBoard.cell_flat_index(4, 0)] = UltimateBoard.PLAYER_X
+	board.cells[UltimateBoard.cell_flat_index(4, 1)] = UltimateBoard.PLAYER_X
+	board.move_count = 2
+	board.active_target_board = 4
+	board.current_player = UltimateBoard.PLAYER_X
+	board_ui.bind_board(board)
+
+	# First live move in sub-board 4 triggers cell pop on (4, 2) and stamp thump on sub-board 4 only.
+	assert_true(board.make_move(4, 2), "Winning micro move (4, 2) must succeed.")
+	board_ui.refresh_from_board()
+
+	assert_eq(board_ui.get_cell_ui(4, 0).get_mark_pop_count(), 0, "Already-occupied cell (4, 0) must not pop.")
+	assert_eq(board_ui.get_cell_ui(4, 1).get_mark_pop_count(), 0, "Already-occupied cell (4, 1) must not pop.")
+	assert_eq(board_ui.get_cell_ui(4, 2).get_mark_pop_count(), 1, "Newly occupied cell (4, 2) must trigger pop once.")
+	assert_eq(board_ui.get_sub_board_ui(4).get_stamp_animation_count(), 1, "Newly closed sub-board 4 must trigger stamp once.")
+	assert_approx(board_ui.get_sub_board_ui(4).get_stamp_scale(), 1.0, 0.001, "Detached stamp snaps to scale 1.0.")
+	assert_approx(board_ui.get_sub_board_ui(4).get_stamp_alpha(), 1.0, 0.001, "Detached stamp snaps to alpha 1.0.")
+	assert_approx(board_ui.get_sub_board_ui(4).get_micro_grid().modulate.a, SubBoardUI.CLOSED_MICRO_ALPHA, 0.001, "Closed MicroGrid dims to 0.28.")
+
+	# Second refresh_from_board() must NOT replay cell pop or stamp animation.
+	board_ui.refresh_from_board()
+	assert_eq(board_ui.get_cell_ui(4, 2).get_mark_pop_count(), 1, "Repeated refresh must not replay mark pop.")
+	assert_eq(board_ui.get_sub_board_ui(4).get_stamp_animation_count(), 1, "Repeated refresh must not replay stamp.")
+
+	# Confirm minimum-size invariance across every sub-board and cell after live animations.
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_eq(sub_ui.get_combined_minimum_size(), baseline_sub_min, "SubBoardUI %d min size invariant post-animation." % sub_idx)
+		if board_ui.is_inside_tree():
+			assert_eq(sub_ui.get_combined_minimum_size(), Vector2(84.0, 84.0), "Live SubBoardUI %d min size must be 84x84." % sub_idx)
+		for cell_idx: int in range(9):
+			assert_eq(sub_ui.get_cell_ui(cell_idx).get_combined_minimum_size(), expected_cell_min, "CellUI (%d, %d) min size invariant post-animation." % [sub_idx, cell_idx])
+
+	# Reset suppresses animations and restores sub-board 4 open resting state.
+	board.reset()
+	board_ui.refresh_from_board()
+	assert_approx(board_ui.get_sub_board_ui(4).get_micro_grid().modulate.a, SubBoardUI.OPEN_MICRO_ALPHA, 0.001, "Reset restores MicroGrid alpha to 1.0.")
+	assert_approx(board_ui.get_sub_board_ui(4).get_stamp_alpha(), 0.0, 0.001, "Reset hides stamp alpha.")
+	assert_eq(board_ui.get_cell_ui(4, 2).get_mark_label().scale, Vector2.ONE, "Reset keeps MarkLabel scale at Vector2.ONE.")
+	assert_approx(board_ui.get_cell_ui(4, 2).get_mark_label().modulate.a, 1.0, 0.001, "Reset keeps MarkLabel alpha at 1.0.")
+
+
 func _assert_bundled_font(font: Font, label: String, glyphs: Array[String]) -> void:
 	assert_not_null(font, "%s must not be null." % label)
 	assert_false(font is SystemFont, "%s must not be SystemFont." % label)

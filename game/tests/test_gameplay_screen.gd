@@ -981,3 +981,108 @@ func test_match_completion_victory_overlay_admire_mode_and_actions() -> void:
 	assert_true(board_ui.is_interactive())
 	assert_false(tm.is_manually_paused())
 	assert_approx(bottom_row.modulate.a, 1.0, 0.001)
+
+
+func _prepare_one_move_win(gm: GameManagerAutoLoad, tm: TimeManagerAutoLoad, screen: GameplayScreen) -> void:
+	gm.start_pass_and_play_match()
+	var board: UltimateBoard = gm.get_active_board()
+	board.sub_board_states[0] = UltimateBoard.WON_X
+	board.sub_board_states[1] = UltimateBoard.WON_X
+	board.cells[2 * 9 + 0] = UltimateBoard.PLAYER_X
+	board.cells[2 * 9 + 1] = UltimateBoard.PLAYER_X
+	board.move_count = 2
+	board.active_target_board = 2
+	board.current_player = UltimateBoard.PLAYER_X
+	tm.start(90)
+	screen.refresh_ui()
+
+
+func test_match_end_reveal_delay_stepping_locks_and_cancellations() -> void:
+	var stack: Dictionary = _create_isolated_stack()
+	var gm: GameManagerAutoLoad = stack["gm"] as GameManagerAutoLoad
+	var tm: TimeManagerAutoLoad = stack["tm"] as TimeManagerAutoLoad
+	var sm: SaveManagerAutoLoad = stack["sm"] as SaveManagerAutoLoad
+	var stats_mgr: StatsManagerAutoLoad = stack["stats"] as StatsManagerAutoLoad
+
+	var screen: GameplayScreen = _mount_gameplay()
+	screen.set_managers(gm, tm, sm, stats_mgr)
+	assert_approx(screen.match_end_reveal_delay_seconds, 1.20, 0.001, "Default match-end reveal delay must be 1.20s.")
+	assert_false(screen.is_match_end_reveal_pending(), "No reveal delay should be pending before match end.")
+
+	var board_ui: BoardUI = screen.get_node_or_null("SafeAreaLayout/ContentVBox/BoardUI") as BoardUI
+	var undo_btn: Button = screen.get_node_or_null("SafeAreaLayout/ContentVBox/BottomControlsRow/UndoButton") as Button
+	var stats_btn: Button = screen.get_node_or_null("SafeAreaLayout/ContentVBox/BottomControlsRow/StatsButton") as Button
+	var rules_btn: Button = screen.get_node_or_null("SafeAreaLayout/ContentVBox/BottomControlsRow/RulesButton") as Button
+	var pause_btn: Button = screen.get_node_or_null("SafeAreaLayout/ContentVBox/HeaderRow/PauseButton") as Button
+	var back_btn: Button = screen.get_node_or_null("SafeAreaLayout/ContentVBox/HeaderRow/BackButton") as Button
+	var menu_btn: MenuButton = screen.get_node_or_null("SafeAreaLayout/ContentVBox/HeaderRow/SessionMenuButton") as MenuButton
+	var turn_lbl: Label = screen.get_node_or_null("SafeAreaLayout/ContentVBox/TurnRoutingBanner/BannerVBox/TurnLabel") as Label
+	var routing_lbl: Label = screen.get_node_or_null("SafeAreaLayout/ContentVBox/TurnRoutingBanner/BannerVBox/RoutingLabel") as Label
+	var victory_overlay: VictoryOverlay = screen.get_node_or_null("VictoryOverlay") as VictoryOverlay
+
+	screen.set_enforce_reveal_delay_in_headless(true)
+
+	# 1. Winning move arms 1.20s countdown, locks controls, updates banner, then opens after stepping 1.20s.
+	_prepare_one_move_win(gm, tm, screen)
+	assert_true(gm.submit_human_move(2, 2))
+	assert_true(screen.is_match_end_reveal_pending(), "Winning move must arm reveal countdown.")
+	assert_approx(screen.get_match_end_reveal_remaining(), 1.20, 0.001, "Countdown must start at 1.20s.")
+	assert_false(victory_overlay.visible, "VictoryOverlay must stay hidden during reveal beat.")
+	assert_false(board_ui.is_interactive(), "BoardUI must lock immediately during reveal beat.")
+	assert_true(undo_btn.disabled, "UndoButton must disable immediately during reveal beat.")
+	assert_true(pause_btn.disabled, "PauseButton must disable immediately during reveal beat.")
+	assert_true(stats_btn.disabled, "StatsButton must disable during reveal beat.")
+	assert_true(rules_btn.disabled, "RulesButton must disable during reveal beat.")
+	assert_eq(turn_lbl.text, "PLAYER X WINS!", "Banner must show outcome immediately.")
+	assert_eq(routing_lbl.text, "MATCH COMPLETE", "Routing label must show MATCH COMPLETE immediately.")
+
+	assert_false(screen.step_match_end_reveal(0.60), "Halfway step must not open VictoryOverlay.")
+	assert_true(screen.is_match_end_reveal_pending())
+	assert_false(victory_overlay.visible)
+	assert_false(screen.step_match_end_reveal(0.59), "1.19s total must not open VictoryOverlay yet.")
+	assert_false(victory_overlay.visible)
+	assert_true(screen.step_match_end_reveal(0.01), "Reaching 1.20s must open VictoryOverlay.")
+	assert_false(screen.is_match_end_reveal_pending(), "Countdown must clear after opening VictoryOverlay.")
+	assert_true(victory_overlay.visible, "VictoryOverlay must open after 1.20s elapsed.")
+	assert_false(board_ui.is_interactive(), "BoardUI remains locked with VictoryOverlay open.")
+
+	# 2. Reset Match cancels pending reveal cleanly.
+	var popup: PopupMenu = menu_btn.get_popup()
+	_prepare_one_move_win(gm, tm, screen)
+	assert_true(gm.submit_human_move(2, 2))
+	assert_true(screen.is_match_end_reveal_pending())
+	assert_false(victory_overlay.visible)
+	popup.id_pressed.emit(GameplayScreen.MENU_ID_RESET_MATCH)
+	assert_false(screen.is_match_end_reveal_pending(), "Reset Match must cancel pending reveal.")
+	assert_false(screen.step_match_end_reveal(2.0), "Stepping after Reset Match must not open VictoryOverlay.")
+	assert_false(victory_overlay.visible)
+	assert_true(board_ui.is_interactive())
+
+	# 3. New Match cancels pending reveal cleanly.
+	_prepare_one_move_win(gm, tm, screen)
+	assert_true(gm.submit_human_move(2, 2))
+	assert_true(screen.is_match_end_reveal_pending())
+	popup.id_pressed.emit(GameplayScreen.MENU_ID_NEW_MATCH)
+	assert_false(screen.is_match_end_reveal_pending(), "New Match must cancel pending reveal.")
+	assert_false(screen.step_match_end_reveal(2.0), "Stepping after New Match must not open VictoryOverlay.")
+	assert_false(victory_overlay.visible)
+
+	# 4. Back button cancels pending reveal cleanly.
+	var transitions: Array[String] = []
+	screen.set_scene_changer(func(path: String) -> void: transitions.append(path))
+	_prepare_one_move_win(gm, tm, screen)
+	assert_true(gm.submit_human_move(2, 2))
+	assert_true(screen.is_match_end_reveal_pending())
+	back_btn.pressed.emit()
+	assert_false(screen.is_match_end_reveal_pending(), "Back button must cancel pending reveal.")
+	assert_false(screen.step_match_end_reveal(2.0), "Stepping after Back must not open VictoryOverlay.")
+	assert_false(victory_overlay.visible)
+	assert_eq(transitions.size(), 1)
+	assert_eq(transitions[0], MAIN_MENU_SCENE_PATH)
+
+	# 5. Delay <= 0.0 opens immediately even when reveal delay is enforced.
+	screen.match_end_reveal_delay_seconds = 0.0
+	_prepare_one_move_win(gm, tm, screen)
+	assert_true(gm.submit_human_move(2, 2))
+	assert_false(screen.is_match_end_reveal_pending(), "Zero delay must not arm countdown.")
+	assert_true(victory_overlay.visible, "Zero delay must open VictoryOverlay immediately.")
