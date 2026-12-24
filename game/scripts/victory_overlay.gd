@@ -30,6 +30,8 @@ const STATISTICS_SCENE_PATH: String = "res://scenes/statistics_screen.tscn"
 const BACKDROP_ALPHA: float = 0.92
 const CARD_MIN_WIDTH: float = 600.0
 const RESTORE_BUTTON_MIN_SIZE: Vector2 = Vector2(440.0, 84.0)
+const ENTRANCE_DURATION: float = 0.20
+const CARD_ENTRANCE_START_SCALE: float = 0.92
 
 const OUTCOME_VICTORY: String = "VICTORY!"
 const OUTCOME_DEFEAT: String = "DEFEAT"
@@ -53,6 +55,8 @@ var _owned_stats_screen: Node = null
 var _stats_tab_key: String = DEFAULT_STATS_TAB
 var _admiring_board: bool = false
 var _nodes_ready: bool = false
+var _entrance_tween: Tween = null
+var _is_entrance_animating: bool = false
 
 var _backdrop: ColorRect = null
 var _safe_area_layout: SafeAreaLayout = null
@@ -81,6 +85,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_stop_entrance_animation(false)
 	_disconnect_statistics_screen()
 
 
@@ -146,6 +151,7 @@ func open_victory(
 
 	if _safe_area_layout != null and is_instance_valid(_safe_area_layout):
 		_safe_area_layout.apply_safe_area_margins()
+	_play_entrance_animation()
 	if is_inside_tree() and _play_again_button != null and is_instance_valid(_play_again_button):
 		_play_again_button.grab_focus()
 	print_debug("VictoryOverlay: Opened (outcome='%s', tab='%s', time='%s')." % [
@@ -162,6 +168,7 @@ func enter_admire_mode() -> void:
 	_ensure_initialized()
 	if _admiring_board:
 		return
+	_stop_entrance_animation(true)
 	_admiring_board = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _backdrop != null:
@@ -204,12 +211,90 @@ func is_admiring_board() -> bool:
 ## Hides the overlay completely and resets Admire Board state back to card mode.
 func close_overlay() -> void:
 	_ensure_initialized()
+	_stop_entrance_animation(true)
 	var was_admiring: bool = _admiring_board
 	_apply_card_view()
 	visible = false
 	print_debug("VictoryOverlay: Closed.")
 	if was_admiring:
 		admire_mode_exited.emit()
+
+
+## Returns true while the entrance fade/pop-in tween is actively running.
+func is_entrance_animating() -> bool:
+	return _is_entrance_animating
+
+
+func _play_entrance_animation() -> void:
+	_stop_entrance_animation(false)
+	_update_card_pivot()
+
+	if not is_inside_tree():
+		if _backdrop != null:
+			_backdrop.modulate.a = 1.0
+		if _card_panel != null:
+			_card_panel.scale = Vector2.ONE
+			_card_panel.modulate.a = 1.0
+		_is_entrance_animating = false
+		return
+
+	_is_entrance_animating = true
+	if _backdrop != null:
+		_backdrop.modulate.a = 0.0
+	if _card_panel != null:
+		_card_panel.scale = Vector2(CARD_ENTRANCE_START_SCALE, CARD_ENTRANCE_START_SCALE)
+		_card_panel.modulate.a = 0.0
+
+	var tween: Tween = create_tween()
+	if tween == null:
+		_stop_entrance_animation(true)
+		return
+	_entrance_tween = tween
+	tween.set_parallel(true)
+	if _backdrop != null:
+		tween.tween_property(_backdrop, "modulate:a", 1.0, ENTRANCE_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if _card_panel != null:
+		tween.tween_property(_card_panel, "modulate:a", 1.0, ENTRANCE_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(_card_panel, "scale", Vector2.ONE, ENTRANCE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.set_parallel(false)
+	tween.tween_callback(_on_entrance_tween_finished)
+
+
+func _stop_entrance_animation(snap_to_rest: bool = true) -> void:
+	if _entrance_tween != null and is_instance_valid(_entrance_tween):
+		_entrance_tween.kill()
+	_entrance_tween = null
+	_is_entrance_animating = false
+	if snap_to_rest:
+		if _backdrop != null:
+			_backdrop.modulate.a = 1.0
+		if _card_panel != null:
+			_update_card_pivot()
+			_card_panel.scale = Vector2.ONE
+			_card_panel.modulate.a = 1.0
+
+
+func _on_entrance_tween_finished() -> void:
+	_entrance_tween = null
+	_is_entrance_animating = false
+	if _backdrop != null:
+		_backdrop.modulate.a = 1.0
+	if _card_panel != null:
+		_card_panel.scale = Vector2.ONE
+		_card_panel.modulate.a = 1.0
+
+
+func _update_card_pivot() -> void:
+	if _card_panel == null:
+		return
+	var target_size: Vector2 = _card_panel.size
+	if target_size.x <= 0.0 or target_size.y <= 0.0:
+		target_size = _card_panel.get_combined_minimum_size()
+	_card_panel.pivot_offset = target_size * 0.5
+
+
+func _on_card_panel_resized() -> void:
+	_update_card_pivot()
 
 
 func _apply_card_view() -> void:
@@ -264,6 +349,9 @@ func _cache_nodes() -> void:
 	_card_panel = get_node_or_null(card_base) as PanelContainer
 	if _card_panel != null:
 		_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not _card_panel.resized.is_connected(_on_card_panel_resized):
+			_card_panel.resized.connect(_on_card_panel_resized)
+		_update_card_pivot()
 	else:
 		push_error("VictoryOverlay: Missing SafeAreaLayout/CardCenter/CardPanel node.")
 

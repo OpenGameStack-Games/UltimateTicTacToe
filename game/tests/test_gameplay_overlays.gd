@@ -737,3 +737,48 @@ func test_victory_overlay_admire_mode_round_trip_and_board_clearance() -> void:
 	overlay.enter_admire_mode()
 	overlay._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	assert_false(overlay.is_admiring_board(), "Android Back in Admire Mode must restore modal card.")
+
+
+func test_victory_overlay_entrance_state_headless_and_admire_interrupt() -> void:
+	var overlay: VictoryOverlay = _mount_scene(VICTORY_SCENE_PATH) as VictoryOverlay
+	if overlay == null:
+		return
+
+	var backdrop: ColorRect = overlay.get_node_or_null("Backdrop") as ColorRect
+	var card_panel: PanelContainer = overlay.get_node_or_null("SafeAreaLayout/CardCenter/CardPanel") as PanelContainer
+	assert_not_null(backdrop, "Backdrop must exist.")
+	assert_not_null(card_panel, "CardPanel must exist.")
+	if backdrop == null or card_panel == null:
+		return
+
+	assert_approx(VictoryOverlay.ENTRANCE_DURATION, 0.20, 0.02, "Entrance duration must sit in ~0.18s-0.22s.")
+	assert_approx(VictoryOverlay.CARD_ENTRANCE_START_SCALE, 0.92, 0.01, "Card entrance starts at 0.92 scale.")
+
+	# Detached headless open_victory snaps cleanly without starting an orphan tween.
+	overlay.open_victory("VICTORY!", "VS. AI - HARD", 125, "hard")
+	assert_true(overlay.visible, "open_victory must show overlay.")
+	assert_false(overlay.is_entrance_animating(), "Detached headless open_victory must not retain an active tween.")
+	assert_approx(backdrop.modulate.a, 1.0, 0.001, "Detached Backdrop modulate.a snaps to 1.0.")
+	assert_approx(backdrop.color.a, VictoryOverlay.BACKDROP_ALPHA, 0.001, "Backdrop base color alpha stays 0.92.")
+	assert_eq(card_panel.scale, Vector2.ONE, "Detached CardPanel scale snaps to Vector2.ONE.")
+	assert_approx(card_panel.modulate.a, 1.0, 0.001, "Detached CardPanel modulate.a snaps to 1.0.")
+
+	# Transitioning into and out of Admire Board preserves resting entrance values.
+	overlay.enter_admire_mode()
+	assert_true(overlay.is_admiring_board(), "Must enter Admire Board mode cleanly.")
+	assert_false(overlay.is_entrance_animating(), "Entering Admire Mode must stop any entrance animation.")
+	assert_false(backdrop.visible, "Backdrop hides in Admire Mode.")
+	assert_false(card_panel.visible, "CardPanel hides in Admire Mode.")
+	overlay.exit_admire_mode()
+	assert_false(overlay.is_admiring_board(), "Must exit Admire Board mode cleanly.")
+	assert_true(backdrop.visible, "Backdrop restores after Admire Mode.")
+	assert_true(card_panel.visible, "CardPanel restores after Admire Mode.")
+	assert_approx(backdrop.modulate.a, 1.0, 0.001, "Backdrop modulate.a stays 1.0 on restore.")
+	assert_eq(card_panel.scale, Vector2.ONE, "CardPanel scale stays Vector2.ONE on restore.")
+	assert_approx(card_panel.modulate.a, 1.0, 0.001, "CardPanel modulate.a stays 1.0 on restore.")
+
+	# close_overlay snaps resting values cleanly for subsequent re-opens.
+	overlay.close_overlay()
+	assert_false(overlay.visible, "close_overlay hides VictoryOverlay.")
+	assert_false(overlay.is_entrance_animating(), "close_overlay stops any active entrance tween.")
+	assert_eq(card_panel.scale, Vector2.ONE, "CardPanel scale stays Vector2.ONE after close.")

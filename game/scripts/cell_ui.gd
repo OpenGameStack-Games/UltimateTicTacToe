@@ -20,6 +20,11 @@ const MIN_MARK_FONT_SIZE: int = 14
 const MAX_MARK_FONT_SIZE: int = 56
 const MARK_FONT_SCALE: float = 0.62
 
+const MARK_POP_START_SCALE: float = 0.30
+const MARK_POP_OVERSHOOT_SCALE: float = 1.15
+const MARK_POP_UP_DURATION: float = 0.12
+const MARK_POP_SETTLE_DURATION: float = 0.08
+
 @export var sub_board_index: int = 0
 @export var local_cell_index: int = 0
 
@@ -33,6 +38,9 @@ var _is_initialized: bool = false
 
 var _mark_label: Label = null
 var _mark_font: FontVariation = null
+var _mark_tween: Tween = null
+var _is_mark_animating: bool = false
+var _mark_pop_count: int = 0
 var _style_normal: StyleBoxFlat = null
 var _style_hover: StyleBoxFlat = null
 var _style_pressed: StyleBoxFlat = null
@@ -42,11 +50,17 @@ var _style_disabled: StyleBoxFlat = null
 func _ready() -> void:
 	_ensure_initialized()
 	_update_mark_font_size()
+	_update_mark_pivot()
+
+
+func _exit_tree() -> void:
+	_stop_mark_animation(false)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _is_initialized:
 		_update_mark_font_size()
+		_update_mark_pivot()
 
 
 func _ensure_initialized() -> void:
@@ -70,6 +84,7 @@ func _ensure_initialized() -> void:
 		_mark_label.clip_text = false
 		_mark_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		_mark_label.add_theme_font_override("font", _mark_font)
+		_update_mark_pivot()
 	else:
 		push_error("CellUI: Missing required child Label 'MarkLabel'.")
 
@@ -117,16 +132,20 @@ func configure(sub_idx: int, cell_idx: int) -> void:
 
 
 ## Synchronizes mark display, playability lock, active/dimmed tone, and
-## last-move golden highlighting from BoardUI state.
+## last-move golden highlighting from BoardUI state. When `allow_animation` is
+## true and the cell transitions from EMPTY to occupied, plays a snappy 1930s
+## rubber-hose pop-in on MarkLabel without altering layout dimensions.
 func apply_state(
 	mark: int,
 	is_last_move: bool,
 	is_playable: bool,
 	is_in_active_sub_board: bool,
 	is_winning_sub_board: bool,
-	is_sub_board_closed: bool
+	is_sub_board_closed: bool,
+	allow_animation: bool = false
 ) -> void:
 	_ensure_initialized()
+	var prev_mark: int = _mark
 	_mark = mark
 	_is_last_move = is_last_move
 	_is_playable = is_playable
@@ -134,6 +153,90 @@ func apply_state(
 	_is_winning_sub_board = is_winning_sub_board
 	_is_sub_board_closed = is_sub_board_closed
 	_apply_visuals()
+
+	if allow_animation and prev_mark == UltimateBoard.EMPTY and mark != UltimateBoard.EMPTY:
+		play_mark_pop()
+	elif mark == UltimateBoard.EMPTY or prev_mark != mark:
+		_stop_mark_animation(true)
+
+
+## Plays a 0.20s rubber-hose pop-in on MarkLabel (scale 0.30 -> 1.15 -> 1.0,
+## alpha 0.0 -> 1.0 around its centered pivot). Snaps safely when detached.
+func play_mark_pop() -> void:
+	_ensure_initialized()
+	_stop_mark_animation(false)
+	if _mark_label == null or _mark == UltimateBoard.EMPTY:
+		return
+
+	_mark_pop_count += 1
+	_update_mark_pivot()
+
+	if not is_inside_tree():
+		_mark_label.scale = Vector2.ONE
+		_mark_label.modulate.a = 1.0
+		_is_mark_animating = false
+		return
+
+	_is_mark_animating = true
+	_mark_label.scale = Vector2(MARK_POP_START_SCALE, MARK_POP_START_SCALE)
+	_mark_label.modulate.a = 0.0
+
+	var tween: Tween = create_tween()
+	if tween == null:
+		_stop_mark_animation(true)
+		return
+	_mark_tween = tween
+	tween.set_parallel(false)
+	tween.tween_property(
+		_mark_label,
+		"scale",
+		Vector2(MARK_POP_OVERSHOOT_SCALE, MARK_POP_OVERSHOOT_SCALE),
+		MARK_POP_UP_DURATION
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(
+		_mark_label,
+		"modulate:a",
+		1.0,
+		MARK_POP_UP_DURATION * 0.75
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(
+		_mark_label,
+		"scale",
+		Vector2.ONE,
+		MARK_POP_SETTLE_DURATION
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(_on_mark_tween_finished)
+
+
+## Cancels any active mark pop tween and snaps MarkLabel back to resting state.
+func reset_animations() -> void:
+	_stop_mark_animation(true)
+
+
+func _stop_mark_animation(snap_to_rest: bool = true) -> void:
+	if _mark_tween != null and is_instance_valid(_mark_tween):
+		_mark_tween.kill()
+	_mark_tween = null
+	_is_mark_animating = false
+	if snap_to_rest and _mark_label != null:
+		_update_mark_pivot()
+		_mark_label.scale = Vector2.ONE
+		_mark_label.modulate.a = 1.0
+
+
+func _on_mark_tween_finished() -> void:
+	_mark_tween = null
+	_is_mark_animating = false
+	if _mark_label != null:
+		_mark_label.scale = Vector2.ONE
+		_mark_label.modulate.a = 1.0
+
+
+func _update_mark_pivot() -> void:
+	if _mark_label == null:
+		return
+	var target_size: Vector2 = _mark_label.size if _mark_label.size.x > 0.0 and _mark_label.size.y > 0.0 else size
+	_mark_label.pivot_offset = target_size * 0.5
 
 
 func _apply_visuals() -> void:
@@ -255,3 +358,13 @@ func get_mark_text() -> String:
 func get_mark_label() -> Label:
 	_ensure_initialized()
 	return _mark_label
+
+
+## Returns true while a live MarkLabel pop tween is actively running.
+func is_mark_animating() -> bool:
+	return _is_mark_animating
+
+
+## Returns the total number of live mark pop animations triggered on this cell.
+func get_mark_pop_count() -> int:
+	return _mark_pop_count
