@@ -2,9 +2,11 @@ class_name CellUI
 extends Button
 
 ## Individual micro cell button (1 of 81) inside a SubBoardUI 3x3 grid.
-## Renders UltimateBoard X/O marks with ThemeConstants faux-bold bundled
-## fallback fonts, last-move golden highlighting, and strict visual suppression
-## of hover/press feedback when unplayable.
+## Keeps Button.text permanently empty and renders UltimateBoard X/O marks inside
+## a full-rect child MarkLabel so GridContainer track sizing never shifts when
+## marks are placed. Applies ThemeConstants faux-bold bundled fallback fonts,
+## last-move golden highlighting, and strict visual suppression of hover/press
+## feedback when unplayable.
 
 signal cell_clicked(sub_board_index: int, cell_index: int)
 
@@ -29,6 +31,7 @@ var _is_winning_sub_board: bool = false
 var _is_sub_board_closed: bool = false
 var _is_initialized: bool = false
 
+var _mark_label: Label = null
 var _mark_font: FontVariation = null
 var _style_normal: StyleBoxFlat = null
 var _style_hover: StyleBoxFlat = null
@@ -54,13 +57,21 @@ func _ensure_initialized() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	custom_minimum_size = Vector2(24.0, 24.0)
-	clip_text = false
-	text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text = ""
 	flat = false
 
 	_mark_font = ThemeConstants.create_bold_font()
-	add_theme_font_override("font", _mark_font)
+	_mark_label = get_node_or_null("MarkLabel") as Label
+	if _mark_label != null:
+		_mark_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_mark_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_mark_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_mark_label.clip_text = false
+		_mark_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		_mark_label.add_theme_font_override("font", _mark_font)
+	else:
+		push_error("CellUI: Missing required child Label 'MarkLabel'.")
 
 	_style_normal = _create_base_stylebox()
 	_style_hover = _create_base_stylebox()
@@ -129,12 +140,17 @@ func _apply_visuals() -> void:
 	# GridContainer children must stay visible to keep fixed 3x3 slot positions.
 	visible = true
 
+	# Keep Button.text permanently empty so Button._get_minimum_size() never
+	# expands occupied rows or columns in MicroGrid / MacroGrid.
+	text = ""
+
+	var mark_text: String = ""
 	if _mark == UltimateBoard.PLAYER_X:
-		text = "X"
+		mark_text = "X"
 	elif _mark == UltimateBoard.PLAYER_O:
-		text = "O"
-	else:
-		text = ""
+		mark_text = "O"
+	if _mark_label != null:
+		_mark_label.text = mark_text
 
 	disabled = not _is_playable
 	focus_mode = Control.FOCUS_ALL if _is_playable else Control.FOCUS_NONE
@@ -165,11 +181,8 @@ func _apply_visuals() -> void:
 	elif _is_sub_board_closed:
 		mark_color = COLOR_CLOSED_MARK
 
-	add_theme_color_override("font_color", mark_color)
-	add_theme_color_override("font_hover_color", mark_color)
-	add_theme_color_override("font_pressed_color", mark_color)
-	add_theme_color_override("font_focus_color", mark_color)
-	add_theme_color_override("font_disabled_color", mark_color)
+	if _mark_label != null:
+		_mark_label.add_theme_color_override("font_color", mark_color)
 
 	_update_mark_font_size()
 
@@ -184,11 +197,13 @@ func _set_stylebox(sb: StyleBoxFlat, bg: Color, border_width: int, border_color:
 
 
 func _update_mark_font_size() -> void:
+	if _mark_label == null:
+		return
 	var min_dim: float = minf(size.x, size.y)
 	var target_size: int = 44
 	if min_dim > 0.0:
 		target_size = clampi(int(round(min_dim * MARK_FONT_SCALE)), MIN_MARK_FONT_SIZE, MAX_MARK_FONT_SIZE)
-	add_theme_font_size_override("font_size", target_size)
+	_mark_label.add_theme_font_size_override("font_size", target_size)
 
 
 func _on_pressed() -> void:
@@ -226,3 +241,17 @@ func get_cell_bg_color() -> Color:
 func get_mark_font() -> FontVariation:
 	_ensure_initialized()
 	return _mark_font
+
+
+## Returns the mark string rendered inside MarkLabel ("X", "O", or "").
+func get_mark_text() -> String:
+	_ensure_initialized()
+	if _mark_label == null:
+		return ""
+	return _mark_label.text
+
+
+## Returns the child MarkLabel rendering this cell's X/O glyph.
+func get_mark_label() -> Label:
+	_ensure_initialized()
+	return _mark_label
