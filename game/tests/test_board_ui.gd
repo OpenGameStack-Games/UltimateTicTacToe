@@ -293,7 +293,8 @@ func test_opening_free_move_and_forced_routing_highlights() -> void:
 		for cell_idx: int in range(9):
 			var cell_ui: CellUI = sub_ui.get_cell_ui(cell_idx)
 			assert_false(cell_ui.is_last_move_highlighted(), "Opening turn must have no last_move highlight.")
-			assert_eq(cell_ui.text, "", "Opening cell must be empty.")
+			assert_eq(cell_ui.text, "", "Opening cell Button text must remain empty.")
+			assert_eq(cell_ui.get_mark_text(), "", "Opening cell MarkLabel must be empty.")
 			assert_true(cell_ui.is_playable_cell(), "Opening cell must be playable.")
 
 	# Play X at (0, 4) -> routes O to sub-board 4.
@@ -318,7 +319,8 @@ func test_opening_free_move_and_forced_routing_highlights() -> void:
 			)
 
 	var last_cell: CellUI = board_ui.get_cell_ui(0, 4)
-	assert_eq(last_cell.text, "X", "Last move cell must display X.")
+	assert_eq(last_cell.text, "", "CellUI Button text must remain permanently empty.")
+	assert_eq(last_cell.get_mark_text(), "X", "Last move cell must display X in MarkLabel.")
 	assert_true(last_cell.is_last_move_highlighted(), "Cell (0, 4) must carry last_move highlight.")
 	_assert_color_approx(
 		last_cell.get_cell_border_color(),
@@ -487,6 +489,134 @@ func test_cell_pressed_signal_strict_legal_move_and_interactivity_lock() -> void
 	assert_eq(emitted.size(), 0, "Finished match must not emit cell_pressed.")
 
 
+func test_cell_and_sub_board_minimum_sizes_are_invariant() -> void:
+	var board_ui: BoardUI = _mount_board(Vector2(707.0, 707.0))
+	var expected_cell_min: Vector2 = Vector2(24.0, 24.0)
+
+	var cell_ui: CellUI = board_ui.get_cell_ui(0, 0)
+	var mark_label: Label = cell_ui.get_mark_label()
+	assert_not_null(mark_label, "CellUI must contain child MarkLabel.")
+	if mark_label != null:
+		assert_eq(mark_label.mouse_filter, Control.MOUSE_FILTER_IGNORE, "MarkLabel must ignore mouse input.")
+		assert_eq(mark_label.horizontal_alignment, HORIZONTAL_ALIGNMENT_CENTER, "MarkLabel horizontal alignment.")
+		assert_eq(mark_label.vertical_alignment, VERTICAL_ALIGNMENT_CENTER, "MarkLabel vertical alignment.")
+		assert_approx(mark_label.anchor_left, 0.0, 0.001, "MarkLabel anchor_left must be 0.")
+		assert_approx(mark_label.anchor_top, 0.0, 0.001, "MarkLabel anchor_top must be 0.")
+		assert_approx(mark_label.anchor_right, 1.0, 0.001, "MarkLabel anchor_right must be 1.")
+		assert_approx(mark_label.anchor_bottom, 1.0, 0.001, "MarkLabel anchor_bottom must be 1.")
+		assert_approx(mark_label.offset_left, 0.0, 0.001, "MarkLabel offset_left must be 0.")
+		assert_approx(mark_label.offset_top, 0.0, 0.001, "MarkLabel offset_top must be 0.")
+		assert_approx(mark_label.offset_right, 0.0, 0.001, "MarkLabel offset_right must be 0.")
+		assert_approx(mark_label.offset_bottom, 0.0, 0.001, "MarkLabel offset_bottom must be 0.")
+
+	# Verify content_margin_* stays 0.0 across all Button stylebox states.
+	var style_names: Array[String] = ["normal", "hover", "focus", "pressed", "disabled"]
+	for state_name: String in style_names:
+		var sb: StyleBoxFlat = cell_ui.get_theme_stylebox(state_name) as StyleBoxFlat
+		assert_not_null(sb, "CellUI stylebox '%s' must be StyleBoxFlat." % state_name)
+		if sb != null:
+			assert_approx(sb.content_margin_left, 0.0, 0.001, "%s content_margin_left" % state_name)
+			assert_approx(sb.content_margin_top, 0.0, 0.001, "%s content_margin_top" % state_name)
+			assert_approx(sb.content_margin_right, 0.0, 0.001, "%s content_margin_right" % state_name)
+			assert_approx(sb.content_margin_bottom, 0.0, 0.001, "%s content_margin_bottom" % state_name)
+
+	# Simulate full gameplay cell size so MarkLabel font reaches ~45px.
+	cell_ui.size = Vector2(72.0, 72.0)
+	cell_ui.notification(Control.NOTIFICATION_RESIZED)
+	if mark_label != null:
+		assert_eq(mark_label.get_theme_font_size("font_size"), 45, "MarkLabel font size scales to 45px at 72px cell.")
+
+	# Exhaustively check every cell state combination keeps Button.text empty and min size fixed.
+	for mark: int in [UltimateBoard.EMPTY, UltimateBoard.PLAYER_X, UltimateBoard.PLAYER_O]:
+		var expected_mark_text: String = ""
+		if mark == UltimateBoard.PLAYER_X:
+			expected_mark_text = "X"
+		elif mark == UltimateBoard.PLAYER_O:
+			expected_mark_text = "O"
+		for is_last_move: bool in [false, true]:
+			for is_playable: bool in [false, true]:
+				for is_active: bool in [false, true]:
+					for is_winning: bool in [false, true]:
+						for is_closed: bool in [false, true]:
+							cell_ui.apply_state(mark, is_last_move, is_playable, is_active, is_winning, is_closed)
+							assert_eq(cell_ui.text, "", "CellUI.text must stay empty across all states.")
+							assert_eq(cell_ui.get_mark_text(), expected_mark_text, "MarkLabel text must match mark.")
+							assert_eq(
+								cell_ui.get_combined_minimum_size(),
+								expected_cell_min,
+								"CellUI min size must remain Vector2(24, 24) (mark=%d last=%s play=%s active=%s win=%s closed=%s)." % [
+									mark, str(is_last_move), str(is_playable), str(is_active), str(is_winning), str(is_closed)
+								]
+							)
+							if mark_label != null:
+								var expected_color: Color = CellUI.COLOR_DIMMED_MARK
+								if is_last_move or is_active or is_winning:
+									expected_color = ThemeConstants.COLOR_FOREGROUND
+								elif is_closed:
+									expected_color = CellUI.COLOR_CLOSED_MARK
+								_assert_color_approx(
+									mark_label.get_theme_color("font_color"),
+									expected_color,
+									"MarkLabel font_color"
+								)
+
+	# Verify SubBoardUI panel content margins stay fixed at FRAME_BORDER_WIDTH (4px),
+	# yielding Vector2(76, 76) MicroGrid and Vector2(84, 84) SubBoardUI in the live tree.
+	# Note: in headless SceneTree._init() (is_inside_tree() == false), Godot caches
+	# default Container theme metrics (h_separation=4, PanelContainer margin=16), so we
+	# assert strict invariance against the empty-board baseline here and exact live sizes
+	# when inside the SceneTree.
+	var empty_board: UltimateBoard = UltimateBoard.new()
+	board_ui.bind_board(empty_board)
+	var baseline_micro_min: Vector2 = board_ui.get_sub_board_ui(0).get_micro_grid().get_combined_minimum_size()
+	var baseline_sub_min: Vector2 = board_ui.get_sub_board_ui(0).get_combined_minimum_size()
+	if board_ui.is_inside_tree():
+		assert_eq(baseline_micro_min, Vector2(76.0, 76.0), "Live MicroGrid min size must be (76, 76).")
+		assert_eq(baseline_sub_min, Vector2(84.0, 84.0), "Live SubBoardUI min size must be (84, 84).")
+
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		var sub_panel: StyleBoxFlat = sub_ui.get_theme_stylebox("panel") as StyleBoxFlat
+		assert_not_null(sub_panel, "SubBoardUI %d panel style must be StyleBoxFlat." % sub_idx)
+		if sub_panel != null:
+			assert_approx(sub_panel.content_margin_left, float(SubBoardUI.FRAME_BORDER_WIDTH), 0.001, "SubBoardUI %d margin_left" % sub_idx)
+			assert_approx(sub_panel.content_margin_top, float(SubBoardUI.FRAME_BORDER_WIDTH), 0.001, "SubBoardUI %d margin_top" % sub_idx)
+			assert_approx(sub_panel.content_margin_right, float(SubBoardUI.FRAME_BORDER_WIDTH), 0.001, "SubBoardUI %d margin_right" % sub_idx)
+			assert_approx(sub_panel.content_margin_bottom, float(SubBoardUI.FRAME_BORDER_WIDTH), 0.001, "SubBoardUI %d margin_bottom" % sub_idx)
+		assert_eq(sub_ui.get_micro_grid().get_combined_minimum_size(), baseline_micro_min, "Empty MicroGrid %d min size." % sub_idx)
+		assert_eq(sub_ui.get_combined_minimum_size(), baseline_sub_min, "Empty SubBoardUI %d min size." % sub_idx)
+
+	# Partially populated open board with a last_move cell in sub-board 0 and forced empty target 4.
+	var partial_board: UltimateBoard = UltimateBoard.new()
+	assert_true(partial_board.make_move(0, 4), "Partial move (0, 4).")
+	board_ui.bind_board(partial_board)
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_eq(sub_ui.get_micro_grid().get_combined_minimum_size(), baseline_micro_min, "Partial MicroGrid %d min size." % sub_idx)
+		assert_eq(sub_ui.get_combined_minimum_size(), baseline_sub_min, "Partial SubBoardUI %d min size." % sub_idx)
+
+	# Mixed midgame board: WON_X (0), WON_O with last_move (1), DRAW (2), empty OPEN (3..8).
+	board_ui.bind_board(_make_mixed_midgame_board())
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_eq(sub_ui.get_micro_grid().get_combined_minimum_size(), baseline_micro_min, "Mixed MicroGrid %d min size." % sub_idx)
+		assert_eq(sub_ui.get_combined_minimum_size(), baseline_sub_min, "Mixed SubBoardUI %d min size." % sub_idx)
+
+	# Macro win board (winning highlight + closed stamps).
+	board_ui.bind_board(_make_macro_win_board())
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_eq(sub_ui.get_micro_grid().get_combined_minimum_size(), baseline_micro_min, "Macro win MicroGrid %d min size." % sub_idx)
+		assert_eq(sub_ui.get_combined_minimum_size(), baseline_sub_min, "Macro win SubBoardUI %d min size." % sub_idx)
+
+	# Macro draw board (all 9 sub-boards full & DRAW).
+	board_ui.bind_board(_make_macro_draw_board())
+	for sub_idx: int in range(9):
+		var sub_ui: SubBoardUI = board_ui.get_sub_board_ui(sub_idx)
+		assert_eq(sub_ui.get_micro_grid().get_combined_minimum_size(), baseline_micro_min, "Macro draw MicroGrid %d min size." % sub_idx)
+		assert_eq(sub_ui.get_combined_minimum_size(), baseline_sub_min, "Macro draw SubBoardUI %d min size." % sub_idx)
+
+
 func test_bundled_web_fonts_and_glyph_coverage() -> void:
 	var board_ui: BoardUI = _mount_board()
 	var required_glyphs: Array[String] = ["X", "O", "D", "R", "A", "W"]
@@ -494,6 +624,12 @@ func test_bundled_web_fonts_and_glyph_coverage() -> void:
 	var sample_cell: CellUI = board_ui.get_cell_ui(0, 0)
 	var cell_font: Font = sample_cell.get_mark_font()
 	_assert_bundled_font(cell_font, "CellUI mark font", required_glyphs)
+	var mark_label: Label = sample_cell.get_mark_label()
+	assert_not_null(mark_label, "Sample CellUI must expose MarkLabel.")
+	if mark_label != null:
+		var label_font: Font = mark_label.get_theme_font("font")
+		_assert_bundled_font(label_font, "MarkLabel font override", ["X", "O"])
+		assert_eq(label_font, cell_font, "MarkLabel font override must match get_mark_font().")
 
 	var sample_sub: SubBoardUI = board_ui.get_sub_board_ui(0)
 	var stamp_font: Font = sample_sub.get_stamp_font()
